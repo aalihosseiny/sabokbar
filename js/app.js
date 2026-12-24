@@ -47,12 +47,12 @@
     window.Expense.setCustom(cats);
     return cats;
   }
-  let state = { debts: [], groups: [], expenses: [], cats: [], settings: defaults() };
+  let state = { debts: [], groups: [], expenses: [], cats: [], accounts: [], settings: defaults() };
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const o = JSON.parse(raw);
-      state = { debts: C.normalize(o.debts), groups: X.normalizeGroups(o.groups), cats: loadCats(o.cats), expenses: window.Expense.normalizeExpenses(o.expenses), settings: { ...defaults(), ...o.settings } };
+      state = { debts: C.normalize(o.debts), groups: X.normalizeGroups(o.groups), cats: loadCats(o.cats), expenses: window.Expense.normalizeExpenses(o.expenses), accounts: window.Accounts.normalizeAccounts(o.accounts), settings: { ...defaults(), ...o.settings } };
     }
   } catch (e) {
     // داده خراب را نگه می‌داریم تا از دست نرود
@@ -164,7 +164,7 @@
       ${quickForm}
       <div>${banners}</div>
       ${debts}
-      ${recent ? `<div><h2>تراکنش‌های اخیر <button data-act="tab" data-tab="tx">همه</button></h2><div class="list block">${recent}</div></div>` : ''}
+      ${recent ? `<div><h2>تراکنش‌های اخیر <button data-act="exAll">همه</button></h2><div class="list block">${recent}</div></div>` : ''}
       ${state.groups.length ? `<div style="margin-top:12px">${bannerHtml('goDong', 'user', 'دنگ', dongNet > 0 ? `طلب تو ${M(dongNet)} تومان` : dongNet < 0 ? `بدهی تو ${M(-dongNet)} تومان` : 'حسابت صاف است')}</div>` : ''}
       ${!state.debts.length && !recent && !state.groups.length ? empty('هنوز چیزی ثبت نشده', 'پیامک‌های بانک را همگام کن، یا قسط، چک و طلبت را ثبت کن.', true) : ''}
       ${needBackup && state.debts.length > 2 ? `<div style="margin-top:12px">${bannerHtml('backup', 'down', 'از داده‌ها پشتیبان بگیر', 'اطلاعات فقط روی همین دستگاه است')}</div>` : ''}`;
@@ -272,12 +272,12 @@
       ${order.length ? `<div class="panel"><b class="h">ترتیب پیشنهادی تسویه</b>${order.map((o, i) => `<button class="step" data-act="detail" data-id="${o.d.id}"><em>${fa(i + 1)}</em><div><b>${esc(o.d.title)}</b><small>${o.why}</small></div><b>${M(C.remaining(o.d))}</b></button>`).join('')}<p class="note">معوق‌ها اول، بعد چک‌های نزدیک، بعد از کوچک‌ترین مانده. سود و جریمه در نظر گرفته نشده.</p></div>` : ''}`;
   }
 
-  const TABS = [['home', 'خانه', 'home'], ['tx', 'تراکنش‌ها', 'repeat'], null, ['list', 'بدهی‌ها', 'list'], ['dong', 'دنگ', 'user']];
+  const TABS = [['home', 'خانه', 'home'], ['tx', 'حساب‌ها', 'bank'], null, ['list', 'بدهی‌ها', 'list'], ['dong', 'دنگ', 'user']];
   const VIEWS = { home: viewHome, tx: () => expense.view(), list: viewList, dong: () => `<div class="cards">${dong.cards()}</div>` };
 
   function render(animate) {
     const t = C.iso2j(today());
-    const titles = { home: 'سبک‌بار', tx: 'تراکنش‌ها', list: 'بدهی و طلب', dong: 'دنگ' };
+    const titles = { home: 'سبک‌بار', tx: 'حساب‌ها', list: 'بدهی و طلب', dong: 'دنگ' };
     $('#header').innerHTML = `<div><h1>${titles[tab]}</h1><small>${C.WEEKDAYS[C.weekday(today())]} ${fa(t.jd)} ${C.MONTHS[t.jm - 1]} ${fa(t.jy)}</small></div>
       <div class="tools"><button class="icon-btn" data-act="hide" aria-label="پنهان کردن مبالغ">${icon(state.settings.hide ? 'eyeOff' : 'eye')}</button>
       <button class="icon-btn" data-act="settings" aria-label="تنظیمات">${icon('gear')}</button></div>`;
@@ -297,6 +297,7 @@
   function go(name, sub) {
     if (name === 'calendar' || name === 'report') { sub = name; name = 'list'; }
     tab = name;
+    expense.reset();
     if (name === 'list') listMode = sub || 'items';
     query = '';
     scrollTo(0, 0);
@@ -700,7 +701,7 @@
   }
 
   async function backup() {
-    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, expenses: state.expenses, cats: state.cats, groups: state.groups.map(g => ({ ...g, remote: undefined })) }, null, 1);
+    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, expenses: state.expenses, cats: state.cats, accounts: state.accounts, groups: state.groups.map(g => ({ ...g, remote: undefined })) }, null, 1);
     if (await sendFile(`sabokbar-backup-${today()}.json`, data, 'application/json')) {
       state.settings.lastBackup = today(); save(); render();
     }
@@ -716,6 +717,7 @@
         state.debts = debts;
         state.cats = loadCats(o.cats);
         state.expenses = window.Expense.normalizeExpenses(o.expenses);
+        state.accounts = window.Accounts.normalizeAccounts(o.accounts);
         // توکن در فایل پشتیبان نیست؛ اتصال گروه‌های همین گوشی می‌ماند
         state.groups = X.normalizeGroups(o.groups).map(g => ({ ...g, remote: state.groups.find(x => x.id === g.id)?.remote || null }));
         save(); closeAll(); render(true); toast('بازیابی شد');
@@ -934,7 +936,7 @@
       toast(r === 'granted' ? 'نشان آیکن فعال شد' : 'اجازه اعلان داده نشد');
     },
     wipe: () => ask('همه بدهی‌ها و طلب‌ها برای همیشه پاک می‌شوند و قابل بازگشت نیستند.', 'پاک کن', () => {
-      state.debts = []; state.groups = []; state.expenses = []; state.cats = loadCats([]); save(); closeAll(); render(true); toast('پاک شد');
+      state.debts = []; state.groups = []; state.expenses = []; state.cats = loadCats([]); state.accounts = []; save(); closeAll(); render(true); toast('پاک شد');
     }),
     demo
   };
@@ -946,7 +948,7 @@
   Object.assign(actions, dong.actions);
   const expense = window.ExpenseUI({
     $, $$, esc, fa, M, icon, state, save, render, toast, openSheet, closeSheet, closeAll, ask,
-    moneyField, textField, dateField, val, dateText, today
+    moneyField, textField, dateField, val, dateText, today, go
   });
   Object.assign(actions, expense.actions);
 

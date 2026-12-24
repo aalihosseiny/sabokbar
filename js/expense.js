@@ -1,7 +1,8 @@
-/* هزینه‌ها: خواندن پیامک برداشت بانک و دسته‌بندی سریع. */
+/* تراکنش‌ها و حساب‌ها: خواندن پیامک بانک، دسته‌بندی، موجودی و مغایرت. */
 (function (root) {
   'use strict';
   const C = typeof module !== 'undefined' ? require('./core.js') : root.Core;
+  const A = typeof module !== 'undefined' ? require('./accounts.js') : root.Accounts;
 
   const ICONS = {
     food: 'M7 3v7a2 2 0 0 0 4 0V3M9 3v18M17 21V3c-2 1-3 4-3 8h3',
@@ -109,7 +110,10 @@
     const bank = resalat ? 'رسالت' : BANKS.find(name => new RegExp(`(?:بانک[ \\t]*|^[ \\t]*)${name}(?![\u0600-\u06ff])`, 'm').test(text)) || (/بلوبانک/.test(text) ? 'بلو' : 'بانک');
     // فقط چهار رقم آخر حساب یا کارت نگه داشته می‌شود
     const acct = resalat ? resalat[1].slice(-4) : ((text.match(/(?:حساب|کارت)[ \t]*:?[ \t]*[\d*.-]*?(\d{3,4})(?![\d*.-])/) || [])[1]) || '';
-    return { id: `${bank}-${when.date}-${when.time}-${amount}-${balance[1]}`.replace(/:/g, ''), amount, dir: found.dir, bank, acct, ...when };
+    const bal = Math.round(Number(balance[1]) / (toman ? 1 : 10));
+    // «و 60,000 ریال هم رند شد»: بلو این مبلغ را جدا از برداشت کنار می‌گذارد
+    const extra = Math.round(Number((text.match(/(\d{3,})\s*ریال هم رند/) || [])[1] || 0) / 10);
+    return { id: `${bank}-${when.date}-${when.time}-${amount}-${balance[1]}`.replace(/[:\s]/g, ''), amount, dir: found.dir, bank, acct, bal, extra, ...when };
   }
 
   // پیام‌ها با خطی از علامت = از هم جدا می‌شوند (جداکننده میانبر)
@@ -125,14 +129,25 @@
     return { items, skipped };
   }
 
+  const ID = /^[^"'<>&\s]{1,80}$/;
   function normalizeExpenses(list) {
     if (!Array.isArray(list)) return [];
-    return list.filter(e => e && typeof e.id === 'string' && /^[^"'<>&\s]{1,80}$/.test(e.id) && Number.isFinite(+e.amount) && +e.amount > 0 && /^\d{4}-\d\d-\d\d$/.test(e.date))
+    return list.filter(e => e && typeof e.id === 'string' && ID.test(e.id) && Number.isFinite(+e.amount) && +e.amount > 0 && /^\d{4}-\d\d-\d\d$/.test(e.date))
       .map(e => {
         const dir = e.dir === 'in' ? 'in' : 'out';
+        const bank = String(e.bank || '').slice(0, 20);
+        // رکوردهای قدیمی مانده جدا ندارند، ولی آخر شناسه‌شان مانده به ریال است
+        const old = bank && /-(\d+)$/.exec(e.id);
+        const bal = Number.isFinite(e.bal) ? Math.round(e.bal) : old ? Math.round(Number(old[1]) / 10) : null;
+        const more = {};
+        if (bank && bal !== null) more.bal = bal;
+        if (+e.extra > 0) more.extra = Math.round(+e.extra);
+        if (!bank && typeof e.acc === 'string' && A.KEY.test(e.acc)) more.acc = e.acc;
+        if (typeof e.before === 'string' && ID.test(e.before)) more.before = e.before;
+        if (e.noPair) more.noPair = true;
         return {
-          id: e.id, amount: Math.round(+e.amount), dir, date: e.date, time: /^\d\d:\d\d$/.test(e.time) ? e.time : '',
-          bank: String(e.bank || '').slice(0, 20), acct: /^\d{3,4}$/.test(e.acct) ? e.acct : '', cat: fits(e.cat, dir) ? e.cat : null, note: String(e.note || '').slice(0, 200)
+          ...more, id: e.id, amount: Math.round(+e.amount), dir, date: e.date, time: /^\d\d:\d\d$/.test(e.time) ? e.time : '',
+          bank, acct: /^\d{3,4}$/.test(e.acct) ? e.acct : '', cat: fits(e.cat, dir) ? e.cat : null, note: String(e.note || '').slice(0, 200)
         };
       });
   }
@@ -161,28 +176,184 @@
   // ---------- صفحه‌ها ----------
   root.ExpenseUI = function (app) {
     const { $, $$, esc, fa, M, icon, state, save, render, toast, openSheet, closeSheet, closeAll, ask,
-      moneyField, textField, dateField, val, dateText, today } = app;
+      moneyField, textField, dateField, val, dateText, today, go } = app;
     const SHORTCUT = 'SabokSMS';
     const now = () => { const { jy, jm } = C.iso2j(today()); return { jy, jm }; };
-    let month = now(), kind = 'all', mode = 'list', catFilter = null, account = null;
+    let month = now(), kind = 'all', mode = 'accounts', catFilter = null, account = null, page = null;
 
     const find = id => state.expenses.find(e => e.id === id);
     const pending = () => state.expenses.filter(e => !e.cat).sort(newest);
-    const accountKey = e => (e.bank ? `${e.bank}|${e.acct || ''}` : '');
-    const accountName = key => { const [bank, acct] = key.split('|'); return acct ? `${bank} ${fa(acct)}` : bank; };
-    function accountChips() {
-      const keys = [...new Set(state.expenses.map(accountKey).filter(Boolean))];
-      if (keys.length < 2) return '';
-      return `<div class="chips">${[null, ...keys].map(k => `<button class="chip ${account === k ? 'on' : ''}" data-act="exAccount"${k === null ? '' : ` data-v="${esc(k)}"`}>${k === null ? 'همه حساب‌ها' : esc(accountName(k))}</button>`).join('')}</div>`;
+    // ---------- حساب‌ها ----------
+    const n = (x, sign) => `${x < 0 ? '−' : sign && x > 0 ? '+' : ''}${M(Math.abs(x))}`;
+    let book = null;
+    // همه حساب‌ها با دفترشان؛ در هر بار نمایش یک بار ساخته می‌شود
+    function accounts() {
+      if (book) return book;
+      const { of, resolve } = A.keyer(state.expenses);
+      const groups = new Map(), metas = new Map();
+      const manual = state.accounts.filter(a => !a.key.includes('|'));
+      for (const a of state.accounts) metas.set(resolve(a.key), a);
+      // اول حساب‌های بانکی، بعد دستی‌ها؛ تا رنگ بانک‌ها با ساخت حساب تازه عوض نشود
+      for (const e of state.expenses) if (e.bank) groups.set(of(e), []);
+      for (const a of manual) groups.set(a.key, []);
+      for (const e of state.expenses) groups.get(of(e))?.push(e);
+      const list = [...groups].map(([key, items], i) => {
+        const meta = metas.get(key), [bank, acct] = key.split('|');
+        return { key, meta, manual: !key.includes('|'), out: Boolean(meta?.out), color: meta?.color || COLORS[(i * 2 + 2) % COLORS.length],
+          name: meta?.name || (acct ? `${bank} ${fa(acct)}` : bank), ...A.ledger(items, meta?.opening) };
+      });
+      Promise.resolve().then(() => { book = null; });
+      return (book = { list, of, total: list.filter(a => !a.out).reduce((sum, a) => sum + a.balance, 0) });
     }
-    const when = e => `${dateText(e.date)}${e.time ? ' · ' + fa(e.time) : ''}${e.bank ? ' · ' + esc(e.bank) : ''}`;
+    const byKey = key => accounts().list.find(a => a.key === key);
+    const nameOf = e => byKey(accounts().of(e))?.name || '';
+    function accountChips() {
+      const { list } = accounts();
+      if (list.length < 2) return '';
+      return `<div class="chips">${[null, ...list].map(a => `<button class="chip ${account === (a && a.key) ? 'on' : ''}" data-act="exAccount"${a ? ` data-v="${esc(a.key)}"` : ''}>${a ? esc(a.name) : 'همه حساب‌ها'}</button>`).join('')}</div>`;
+    }
+    const lastSeen = a => (a.last ? `تا ${dateText(a.last.date)}${a.last.time ? ' · ' + fa(a.last.time) : ''}` : 'بدون تراکنش');
+    const syncButton = () => `<div class="btns"><button class="btn primary" data-act="exSync">${icon('repeat')}همگام‌سازی پیامک‌ها</button></div>
+        <p class="note"><button class="link-btn" data-act="exGuide">راهنمای ساخت میانبر پیامک</button></p>`;
+
+    function accountsView() {
+      const { list, total } = accounts();
+      const s = monthSummary(state.expenses, now().jy, now().jm), d = C.stats(state.debts, today());
+      const pairs = transfers().length;
+      const cards = list.map(a => `<button class="card acc" style="--c:${a.color}" data-act="exOpen" data-key="${esc(a.key)}">
+          <span class="acc-top"><b>${esc(a.name)}</b><small>${a.out ? 'خارج از جمع کل' : a.manual ? 'حساب دستی' : ''}</small></span>
+          <span class="acc-bal">${n(a.balance)}<small>تومان</small></span>
+          <span class="acc-top"><small>${lastSeen(a)}</small>${a.sms > 1 ? `<small class="tag ${a.gaps.length ? 'bad' : ''}">${a.gaps.length ? `${fa(a.gaps.length)} مورد گم‌شده` : 'کامل است'}</small>` : ''}</span></button>`).join('');
+      return `${summaryCard(s, 'موجودی همه حساب‌ها', total)}
+        ${d.receiveTotal || d.payTotal ? `<div class="panel">
+          <div class="kv"><span>موجودی</span><span>${n(total)}</span></div>
+          <div class="kv"><span>طلب از دیگران</span><span class="ok">${n(d.receiveTotal, true)}</span></div>
+          <div class="kv"><span>بدهی و قسط</span><span class="late">${n(-d.payTotal)}</span></div>
+          <div class="kv"><span>دارایی خالص</span><b>${n(total + d.receiveTotal - d.payTotal)} تومان</b></div></div>` : ''}
+        ${pairs ? `<button class="banner" data-act="exPairs">${icon('repeat')}<div><b>${fa(pairs)} انتقال بین حساب‌های خودت؟</b><small>تأیید کن تا خرج و درآمد حساب نشود</small></div>${icon('next')}</button>` : ''}
+        ${cards ? `<div class="cards">${cards}</div>` : '<div class="empty boxed"><b>هنوز حسابی نیست</b>پیامک‌های بانک را همگام کن تا حساب‌ها و موجودی‌شان خودکار ساخته شوند.</div>'}
+        <div class="btns"><button class="btn" data-act="exNewAccount">${icon('plus')}حساب یا کیف پول دستی</button></div>
+        ${syncButton()}`;
+    }
+
+    // نمودار کوچک موجودی در طول ماه
+    function spark(points) {
+      if (points.length < 3) return '';
+      const min = Math.min(...points), span = Math.max(...points) - min || 1;
+      return `<svg class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points.map((v, i) => `${(i / (points.length - 1) * 300).toFixed(1)},${(56 - (v - min) / span * 52).toFixed(1)}`).join(' ')}"/></svg>`;
+    }
+
+    const gapRow = r => `<button class="row gap-row" data-act="exGap" data-id="${esc(r.e.id)}"><span class="date-chip" style="--c:var(--red)">${icon('alert')}</span>
+      <span class="mid"><b>${r.gap < 0 ? 'برداشت' : 'واریز'} گم‌شده</b><small>پیامکش در اپ نیست · بزن تا ثبت شود</small></span><span class="end"><b class="late">${n(r.gap, true)}</b></span></button>`;
+
+    function accountPage(a) {
+      const m = A.monthOf(a, month.jy, month.jm);
+      const days = new Map();
+      for (const r of [...m.rows].reverse()) (days.get(r.e.date) || days.set(r.e.date, []).get(r.e.date)).push(r);
+      const kv = (label, value, cls = '') => `<div class="kv"><span>${label}</span><span class="${cls}">${value}</span></div>`;
+      return `<button class="btn back-btn" data-act="exBack">${icon('back')}همه حساب‌ها</button>
+        <div class="money block"><small>${esc(a.name)} · ${lastSeen(a)}</small>
+          <div class="big">${n(a.balance)}<small>تومان</small></div>${spark(m.rows.filter(r => r.after !== null).map(r => r.after))}
+          <div class="btns"><button class="btn" data-act="exAccOut">${icon('arrowOut')}خرج</button><button class="btn" data-act="exAccIn">${icon('arrowIn')}واریز</button><button class="btn" data-act="exEditAccount">${icon('gear')}ویرایش</button></div></div>
+        ${a.gaps.length ? `<button class="banner danger" data-act="exGaps">${icon('alert')}<div><b>${fa(a.gaps.length)} مورد گم‌شده</b><small>جمعاً ${n(a.gaps.reduce((t, r) => t + r.gap, 0), true)} تومان ثبت نشده</small></div>${icon('next')}</button>` : ''}
+        <div class="chips">${monthChips()}</div>
+        <div class="panel"><b class="h">صورت‌حساب ${C.MONTHS[month.jm - 1]}</b>
+          ${kv('موجودی اول', n(m.open))}${kv('واریز', n(m.in, true), 'ok')}${kv('برداشت', n(-m.out), 'late')}
+          ${m.round ? kv('رند شده', n(-m.round)) : ''}${m.gap ? kv('ثبت نشده', n(m.gap, true), 'late') : ''}${kv('موجودی آخر', `<b>${n(m.close)}</b>`)}</div>
+        ${[...days].map(([date, rows]) => `<div><h2 class="day-head">${C.WEEKDAYS[C.weekday(date)]} ${dateText(date)}</h2><div class="list block">${rows.map(r => row(r.e, false, r) + (r.gap ? gapRow(r) : '')).join('')}</div></div>`).join('') || '<div class="empty boxed">در این ماه تراکنشی نیست.</div>'}`;
+    }
+
+    // همه موردهای گم‌شده یک حساب، در همه ماه‌ها
+    function gapsSheet() {
+      const a = byKey(page);
+      openSheet('موردهای گم‌شده', `<p class="note">مانده این پیامک‌ها با پیامک قبلی نمی‌خواند، پس بینشان یک یا چند تراکنش هست که پیامکش به اپ نرسیده. اگر پیامک‌ها هنوز در گوشی‌ات هستند، عدد Limit را در میانبر بیشتر کن و دوباره همگام کن.</p>
+        <div class="list block">${[...a.gaps].reverse().map(r => `<button class="row" data-act="exGap" data-id="${esc(r.e.id)}"><span class="date-chip" style="--c:var(--red)">${icon('alert')}</span>
+          <span class="mid"><b>${r.gap < 0 ? 'برداشت' : 'واریز'} گم‌شده</b><small>پیش از ${dateText(r.e.date)} · ${fa(r.e.time)}</small></span><span class="end"><b class="late">${n(r.gap, true)}</b></span></button>`).join('')}</div>`);
+    }
+
+    function gapSheet(id) {
+      const a = byKey(accounts().of(find(id))), i = a.rows.findIndex(r => r.e.id === id), r = a.rows[i];
+      if (!r?.gap) return;
+      let prev = i - 1;
+      while (prev >= 0 && a.rows[prev].after === null) prev--;
+      const before = a.rows[prev], dir = r.gap < 0 ? 'out' : 'in';
+      closeAll();
+      const el = openSheet(`${dir === 'out' ? 'برداشت' : 'واریز'} گم‌شده`, `<div class="center"><div class="big late">${n(r.gap, true)}<small>تومان</small></div></div>
+        <div class="panel"><div class="kv"><span>${dateText(before.e.date)} ${fa(before.e.time)}</span><span>مانده ${n(before.after)}</span></div>
+          <div class="kv"><span>${dateText(r.e.date)} ${fa(r.e.time)}</span><span>${r.e.dir === 'in' ? 'واریز' : 'برداشت'} ${M(r.e.amount)}</span></div>
+          <div class="kv"><span>باید می‌ماند</span><span>${n(r.after - r.gap)}</span></div>
+          <div class="kv"><span>مانده پیامک</span><b>${n(r.after)}</b></div></div>
+        <p class="note">ممکن است یک تراکنش باشد یا جمع چند تا. اگر چند تا بوده، مبلغ یکی را ثبت کن؛ بقیه‌اش همین‌جا می‌ماند.</p>
+        <button class="btn primary block-btn" data-a="fill">ثبت این تراکنش</button>`);
+      $('[data-a=fill]', el).addEventListener('click', () => { closeSheet(); add(dir, { amount: Math.abs(r.gap), acc: a.key, before: id, date: r.e.date, time: r.e.time }); });
+    }
+
+    const transfers = () => A.transferPairs(state.expenses, accounts().of);
+    function pairsSheet() {
+      const pairs = transfers();
+      if (!pairs.length) return;
+      const el = openSheet('انتقال بین حساب‌ها', `<p class="note">این برداشت و واریزها هم‌مبلغ و نزدیک به هم‌اند. اگر پول را بین حساب‌های خودت جابه‌جا کرده‌ای، تأیید کن.</p>
+        ${pairs.map(([a, b], i) => `<div class="setting"><span><b>${M(a.amount)} تومان</b><small>از ${esc(nameOf(a))} به ${esc(nameOf(b))} · ${dateText(a.date)}</small></span>
+          <span><button class="mini-btn" data-yes="${i}">تأیید</button> <button class="mini-btn" data-no="${i}">نه</button></span></div>`).join('')}
+        ${pairs.length > 1 ? '<button class="btn primary block-btn" data-all>تأیید همه</button>' : ''}`);
+      el.addEventListener('click', ev => {
+        const b = ev.target.closest('button');
+        if (!b || b.dataset.act) return;
+        const yes = pair => pair.forEach(e => { e.cat = 'transfer'; });
+        if (b.hasAttribute('data-all')) pairs.forEach(yes);
+        else if (b.dataset.yes) yes(pairs[b.dataset.yes]);
+        else if (b.dataset.no) pairs[b.dataset.no][0].noPair = true;
+        else return;
+        save(); closeSheet(); render(); pairsSheet();
+      });
+    }
+
+    // بدون کلید: ساخت حساب دستی
+    function accountForm(key) {
+      const a = key ? byKey(key) : null, manual = !a || a.manual;
+      let color = a?.color || COLORS[state.accounts.length % COLORS.length], out = Boolean(a?.out);
+      const el = openSheet(a ? 'ویرایش حساب' : 'حساب تازه', `<form novalidate>
+        ${textField('name', 'اسم حساب', a ? a.name : '', 'maxlength="30" placeholder="مثلاً پول نقد"')}
+        ${manual ? moneyField('balance', 'موجودی الان (تومان)', a ? Math.max(0, a.balance) : 0, false) : '<p class="note">موجودی این حساب از آخرین پیامک بانک خوانده می‌شود.</p>'}
+        <div class="field"><span>در جمع موجودی</span><div class="seg"><button type="button" data-out="" class="${out ? '' : 'on'}">حساب شود</button><button type="button" data-out="1" class="${out ? 'on' : ''}">حساب نشود</button></div></div>
+        <div class="field"><span>رنگ</span><div class="colors">${COLORS.map(v => `<button type="button" data-color="${v}" class="${color === v ? 'on' : ''}" style="--c:${v}" aria-label="رنگ"></button>`).join('')}</div></div>
+        <button type="submit" class="btn primary block-btn">ذخیره</button>
+        ${a && a.manual ? '<button type="button" class="btn danger block-btn" data-del>حذف حساب</button>' : ''}</form>`);
+      const form = $('form', el);
+      form.addEventListener('click', ev => {
+        const b = ev.target.closest('button');
+        if (!b) return;
+        if (b.dataset.color) { color = b.dataset.color; $$('[data-color]', form).forEach(x => x.classList.toggle('on', x === b)); }
+        else if ('out' in b.dataset) { out = Boolean(b.dataset.out); $$('[data-out]', form).forEach(x => x.classList.toggle('on', x === b)); }
+        else if ('del' in b.dataset) ask('این حساب حذف شود؟ تراکنش‌هایش می‌مانند ولی به حسابی وصل نیستند.', 'حذف', () => {
+          state.expenses.forEach(e => { if (e.acc === key) delete e.acc; });
+          state.accounts.splice(state.accounts.indexOf(a.meta), 1);
+          page = null; mode = 'accounts';
+          save(); closeAll(); render();
+        });
+      });
+      form.addEventListener('submit', ev => {
+        ev.preventDefault();
+        const name = val(form, 'name');
+        if (!name) return toast('اسم حساب را بنویس');
+        const meta = a?.meta || { key: a ? a.key : 'm_' + C.uid().replace(/\W/g, ''), opening: 0 };
+        Object.assign(meta, { name, color, out });
+        // تراکنش‌های ثبت‌شده دست نمی‌خورند؛ فقط موجودی اولیه جابه‌جا می‌شود
+        if (manual) meta.opening += C.parseAmount(val(form, 'balance')) - (a ? Math.max(0, a.balance) : 0);
+        if (!a?.meta) state.accounts.push(meta);
+        save(); closeAll(); render(); toast('ذخیره شد');
+      });
+    }
+
+    const when = e => `${dateText(e.date)}${e.time ? ' · ' + fa(e.time) : ''}${nameOf(e) ? ' · ' + esc(nameOf(e)) : ''}`;
     const catName = e => (e.cat ? CATS[e.cat][0] : 'دسته‌بندی نشده');
     const signed = e => `<b class="${e.dir === 'in' ? 'ok' : ''}">${e.dir === 'in' ? '+' : ''}${M(e.amount)}</b>`;
 
-    const row = (e, withDate) => `<button class="row" data-act="exItem" data-id="${esc(e.id)}">
+    // r: ردیف دفتر حساب؛ به‌جای اسم حساب، مانده بعد از تراکنش را نشان می‌دهد
+    const row = (e, withDate, r) => `<button class="row" data-act="exItem" data-id="${esc(e.id)}">
       <span class="date-chip" style="--c:${e.cat ? CATS[e.cat][1] : '#ffab4a'}">${e.cat ? catIcon(CATS[e.cat][3]) : icon('alert')}</span>
-      <span class="mid"><b>${esc(e.note || catName(e))}</b><small>${e.note ? catName(e) + ' · ' : ''}${withDate ? when(e) : [e.time && fa(e.time), e.bank && esc(e.bank)].filter(Boolean).join(' · ')}</small></span>
-      <span class="end">${signed(e)}</span></button>`;
+      <span class="mid"><b>${esc(e.note || catName(e))}</b><small>${e.note ? catName(e) + ' · ' : ''}${withDate ? when(e) : [e.time && fa(e.time), !r && esc(nameOf(e)), r && !e.bank && 'دستی'].filter(Boolean).join(' · ')}</small></span>
+      <span class="end">${signed(e)}${!r ? '' : r.loose ? '<small class="soon">شاید تکراری</small>' : `<small>مانده ${n(r.after)}</small>`}</span></button>`;
 
     // ردیف‌ها به تفکیک روز
     function byDay(items) {
@@ -202,12 +373,12 @@
         .map(m => `<button class="chip ${m.jy === month.jy && m.jm === month.jm ? 'on' : ''}" data-act="exMonth" data-jy="${m.jy}" data-jm="${m.jm}">${C.MONTHS[m.jm - 1]}${m.jy === now().jy ? '' : ' ' + fa(m.jy)}</button>`).join('');
     }
 
-    function summaryCard(s, title) {
-      const net = s.in.total - s.out.total;
+    function summaryCard(s, title, value) {
+      const net = value ?? s.in.total - s.out.total, when = value === undefined ? '' : ' ' + C.MONTHS[now().jm - 1];
       return `<div class="money block"><small>${title}</small>
         <div class="big">${net < 0 ? '−' : ''}${M(Math.abs(net))}<small>تومان</small></div>
-        <div class="money-split"><div><span>${icon('arrowIn')}واریز</span><b class="ok">${M(s.in.total)}</b></div>
-          <div><span>${icon('arrowOut')}خرج</span><b class="late">${M(s.out.total)}</b></div></div></div>`;
+        <div class="money-split"><div><span>${icon('arrowIn')}واریز${when}</span><b class="ok">${M(s.in.total)}</b></div>
+          <div><span>${icon('arrowOut')}خرج${when}</span><b class="late">${M(s.out.total)}</b></div></div></div>`;
     }
 
     function catPanel(title, data, dir) {
@@ -218,7 +389,12 @@
     }
 
     function view() {
-      const list0 = account === null ? state.expenses : state.expenses.filter(e => accountKey(e) === account);
+      book = null;
+      const a = page && byKey(page);
+      if (a) return accountPage(a);
+      const modes = `<div class="seg modes">${[['accounts', 'حساب‌ها'], ['list', 'تراکنش‌ها'], ['cats', 'دسته‌ها']].map(([v, l]) => `<button class="${mode === v ? 'on' : ''}" data-act="exMode" data-v="${v}">${l}</button>`).join('')}</div>`;
+      if (mode === 'accounts') return modes + accountsView();
+      const list0 = account === null ? state.expenses : state.expenses.filter(e => accounts().of(e) === account);
       const s = monthSummary(list0, month.jy, month.jm);
       const waiting = pending().length;
       const shown = s.items.filter(e => (kind === 'all' || (kind === 'new' ? !e.cat : e.dir === kind)) && (catFilter === null || (e.cat || '') === catFilter));
@@ -228,13 +404,10 @@
         : `<div class="chips">${[['all', 'همه'], ['out', 'خرج'], ['in', 'واریز'], ['new', 'دسته‌بندی نشده']].map(([k, l]) => `<button class="chip ${kind === k ? 'on' : ''}" data-act="exKind" data-v="${k}">${l}</button>`).join('')}
             ${catFilter === null ? '' : `<button class="chip on" data-act="exKind" data-v="${kind}">${catFilter ? CATS[catFilter][0] : 'بی‌دسته'} ✕</button>`}</div>
           ${byDay(shown) || '<div class="empty boxed">تراکنشی با این فیلتر نیست.</div>'}`;
-      return `<div class="chips">${monthChips()}</div>
+      return `${modes}<div class="chips">${monthChips()}</div>
         ${accountChips()}
         ${summaryCard(s, `تراز ${C.MONTHS[month.jm - 1]}`)}
-        <div class="btns"><button class="btn primary" data-act="exSync">${icon('repeat')}همگام‌سازی پیامک‌ها</button></div>
-        <p class="note"><button class="link-btn" data-act="exGuide">راهنمای ساخت میانبر پیامک</button></p>
-        ${waiting ? `<button class="banner" data-act="exSort">${icon('alert')}<div><b>${fa(waiting)} تراکنش دسته‌بندی نشده</b><small>یکی‌یکی و سریع ثبت کن</small></div>${icon('next')}</button>` : ''}
-        <div class="seg modes">${[['list', 'فهرست'], ['cats', 'دسته‌ها']].map(([v, l]) => `<button class="${mode === v ? 'on' : ''}" data-act="exMode" data-v="${v}">${l}</button>`).join('')}</div>
+        ${waiting && mode === 'list' ? `<button class="banner" data-act="exSort">${icon('alert')}<div><b>${fa(waiting)} تراکنش دسته‌بندی نشده</b><small>یکی‌یکی و سریع ثبت کن</small></div>${icon('next')}</button>` : ''}
         ${list}`;
     }
 
@@ -244,7 +417,10 @@
       if (!items.length) { toast('پیامک بانکی در متن پیدا نشد'); return false; }
       const have = new Set(state.expenses.map(e => e.id));
       const fresh = items.filter(x => !have.has(x.id));
-      for (const x of items) { const old = find(x.id); if (old && !old.acct) old.acct = x.acct; }
+      for (const x of items) {
+        const old = find(x.id);
+        if (old) Object.assign(old, { acct: old.acct || x.acct, bal: x.bal }, x.extra ? { extra: x.extra } : {});
+      }
       state.expenses.push(...fresh.map(x => ({ ...x, cat: null, note: '' })));
       // ماه تازه‌ترین پیامک نشان داده می‌شود
       kind = 'all'; catFilter = null; account = null;
@@ -252,7 +428,8 @@
       month = { jy: j.jy, jm: j.jm };
       save(); closeAll(); render();
       toast(fresh.length ? `${fa(fresh.length)} تراکنش تازه${skipped ? ` · ${fa(skipped)} پیام نامربوط` : ''}` : 'همه قبلاً ثبت شده‌اند');
-      if (fresh.length) sorter();
+      if (transfers().length) pairsSheet();
+      else if (fresh.length) sorter();
       return true;
     }
 
@@ -298,7 +475,7 @@
         ${step(4, '<b dir="ltr">Combine Text</b> روی <b dir="ltr">Matches</b>، باز با جداکننده <b dir="ltr">=====</b>')}
         ${step(5, '<b dir="ltr">Copy to Clipboard</b> با ورودی <b dir="ltr">Combined Text</b> مرحله ۴')}</div>
         <button class="btn primary block-btn" data-act="exPattern">${icon('list')}کپی الگو</button>
-        <p class="note">الگو فقط پیامک‌های دارای «مانده» یا «موجودی» را نگه می‌دارد. هر بار «همگام‌سازی» را بزن و بعد به سبک‌بار برگرد. متن پیامک‌ها در اپ نگه داشته نمی‌شود.</p>
+        <p class="note">الگو فقط پیامک‌های دارای «مانده» یا «موجودی» را نگه می‌دارد. هر بار «همگام‌سازی» را بزن و بعد به سبک‌بار برگرد. متن پیامک‌ها در اپ نگه داشته نمی‌شود، فقط مبلغ، زمان، بانک و مانده.</p>
         <button class="btn block-btn" data-act="exPaste">وارد کردن دستی متن</button>`);
     }
 
@@ -397,12 +574,15 @@
       });
     }
 
-    function add(dir) {
-      let cat = dir === 'in' ? 'otherin' : 'other';
-      const el = openSheet(dir === 'in' ? 'واریز دستی' : 'خرج دستی', `<form novalidate>${moneyField('amount', 'مبلغ (تومان)', 0)}
+    // preset: پر کردن جای خالی یک حساب، یا ثبت از صفحه حساب
+    function add(dir, preset = {}) {
+      let cat = dir === 'in' ? 'otherin' : 'other', acc = preset.acc || '';
+      const { list } = accounts();
+      const el = openSheet(dir === 'in' ? 'واریز دستی' : 'خرج دستی', `<form novalidate>${moneyField('amount', 'مبلغ (تومان)', preset.amount || 0, !preset.before)}
+        ${list.length ? `<div class="field"><span>حساب</span><div class="chips names">${[{ key: '', name: 'بدون حساب' }, ...list].map(a => `<button type="button" class="chip ${acc === a.key ? 'on' : ''}" data-acc="${esc(a.key)}">${esc(a.name)}</button>`).join('')}</div></div>` : ''}
         ${textField('note', 'بابت چی؟')}
         ${chips(dir, cat)}
-        ${dateField('date', 'تاریخ', today())}
+        ${dateField('date', 'تاریخ', preset.date || today())}
         <button type="submit" class="btn primary block-btn">ذخیره</button></form>`);
       const form = $('form', el);
       form.addEventListener('click', ev => {
@@ -413,6 +593,8 @@
             $('.cats', form).outerHTML = chips(dir, cat);
           });
         }
+        const chip = ev.target.closest('[data-acc]');
+        if (chip) { acc = chip.dataset.acc; $$('[data-acc]', form).forEach(x => x.classList.toggle('on', x === chip)); return; }
         const b = ev.target.closest('[data-cat]');
         if (!b) return;
         cat = b.dataset.cat;
@@ -423,7 +605,9 @@
         const amount = C.parseAmount(val(form, 'amount'));
         if (!amount) return toast('مبلغ را وارد کن');
         const date = val(form, 'date') || today();
-        state.expenses.push({ id: C.uid(), amount, dir, date, time: '', bank: '', cat, note: val(form, 'note') });
+        const fills = preset.before && acc === preset.acc;
+        state.expenses.push({ id: C.uid(), amount, dir, date, time: fills && date === preset.date ? preset.time : '', bank: '', acct: '', cat, note: val(form, 'note'),
+          ...(acc ? { acc } : {}), ...(fills ? { before: preset.before } : {}) });
         const j = C.iso2j(date);
         month = { jy: j.jy, jm: j.jm };
         save(); closeAll(); render(); toast('ثبت شد');
@@ -434,7 +618,12 @@
       view,
       pendingCount: () => pending().length,
       // برای خانه
-      homeCard: () => summaryCard(monthSummary(state.expenses, now().jy, now().jm), `تراز ${C.MONTHS[now().jm - 1]}`),
+      homeCard: () => {
+        book = null;
+        const s = monthSummary(state.expenses, now().jy, now().jm), { list, total } = accounts();
+        return `<button class="plain" data-act="exAccounts">${list.length ? summaryCard(s, `موجودی ${fa(list.length)} حساب`, total) : summaryCard(s, `تراز ${C.MONTHS[now().jm - 1]}`)}</button>`;
+      },
+      reset: () => { page = null; },
       recent: n => state.expenses.filter(e => e.cat !== 'ignore').sort(newest).slice(0, n).map(e => row(e, true)).join(''),
       actions: {
         exSync: sync,
@@ -444,6 +633,17 @@
         exPattern: async () => {
           try { await navigator.clipboard.writeText(PATTERN); toast('الگو کپی شد'); } catch (e) { toast('کپی نشد'); }
         },
+        exAccounts: () => { mode = 'accounts'; go('tx'); },
+        exAll: () => { mode = 'list'; account = null; go('tx'); },
+        exOpen: b => { page = b.dataset.key; const last = byKey(page).last; if (last) { const j = C.iso2j(last.date); month = { jy: j.jy, jm: j.jm }; } scrollTo(0, 0); render(true); },
+        exBack: () => { page = null; scrollTo(0, 0); render(true); },
+        exNewAccount: () => accountForm(),
+        exEditAccount: () => accountForm(page),
+        exAccOut: () => add('out', { acc: page }),
+        exAccIn: () => add('in', { acc: page }),
+        exGaps: gapsSheet,
+        exGap: b => gapSheet(b.dataset.id),
+        exPairs: pairsSheet,
         exSort: () => sorter(),
         exItem: b => sorter(b.dataset.id),
         exAddOut: () => { closeAll(); add('out'); },
