@@ -11,6 +11,16 @@
     return Object.fromEntries(e.among.map((id, i) => [id, base + (i < e.amount - base * n ? 1 : 0)]));
   }
 
+  // تقسیم به نسبت وزن‌ها (نسبت یا درصد)؛ تومان باقی‌مانده به بزرگ‌ترین کسرها می‌رسد
+  function allocate(amount, weights) {
+    const list = Object.entries(weights).filter(([, w]) => w > 0);
+    const total = list.reduce((s, [, w]) => s + w, 0);
+    const parts = list.map(([id, w]) => ({ id, v: Math.floor(amount * w / total), rest: (amount * w / total) % 1 }));
+    let left = amount - parts.reduce((s, p) => s + p.v, 0);
+    for (const p of [...parts].sort((a, b) => b.rest - a.rest)) if (left-- > 0) p.v++;
+    return Object.fromEntries(parts.filter(p => p.v > 0).map(p => [p.id, p.v]));
+  }
+
   const live = g => g.expenses.filter(e => !e.deleted);
   const spent = g => live(g).filter(e => e.kind === 'expense').reduce((s, e) => s + e.amount, 0);
 
@@ -59,9 +69,15 @@
           among = Object.keys(custom);
         } else among = (Array.isArray(e.among) ? e.among : []).filter(id => ids.has(id));
         if (!among.length) return null;
+        // نسبت یا درصد واردشده، فقط برای ویرایش دوباره
+        let split = null;
+        if (custom && (e.split?.mode === 'ratio' || e.split?.mode === 'percent')) {
+          const values = Object.entries(e.split.values || {}).filter(([id, v]) => ids.has(id) && Number.isFinite(v) && v > 0);
+          split = { mode: e.split.mode, values: Object.fromEntries(values) };
+        }
         return {
           id: e.id, kind: e.kind === 'transfer' ? 'transfer' : 'expense', title: str(e.title), amount: int(e.amount),
-          paidBy: e.paidBy, among, custom, date: isDate(e.date) ? e.date : null, deleted: !!e.deleted, updatedAt: int(e.updatedAt)
+          paidBy: e.paidBy, among, custom, split, date: isDate(e.date) ? e.date : null, deleted: !!e.deleted, updatedAt: int(e.updatedAt)
         };
       }).filter(Boolean);
       const r = g.remote;
@@ -192,7 +208,7 @@
     };
   }
 
-  const api = { shares, live, spent, balances, settlements, normalizeGroups, encodeGroup, decodeGroup, mergeGroup, canon, parseSentence };
+  const api = { shares, allocate, live, spent, balances, settlements, normalizeGroups, encodeGroup, decodeGroup, mergeGroup, canon, parseSentence };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Extra = api;
 })(this);

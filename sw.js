@@ -1,5 +1,5 @@
 // کش آفلاین. اگر فایلی حذف یا تغییر نام داد، شماره نسخه را بالا ببر.
-const VERSION = 'hesabyar-v3';
+const VERSION = 'hesabyar-v4';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/core.js', 'js/extra.js', 'js/sync.js', 'js/dong.js', 'js/app.js', 'manifest.webmanifest', 'fonts/yb-0300.woff', 'fonts/yb-0400.woff', 'fonts/yb-0500.woff', 'fonts/yb-0600.woff', 'fonts/yb-0700.woff', 'fonts/yb-0800.woff', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

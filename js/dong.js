@@ -34,7 +34,7 @@
         ${group ? '' : textField('mine', 'اسم خودت', state.settings.myName)}
         ${textField('member', 'اضافه کردن عضو', '', 'enterkeyhint="done"')}
         <button type="button" class="btn block-btn" data-a="add">${icon('plus')}افزودن به گروه</button>
-        <div class="chips names members"></div><p class="note">برای حذف عضو روی اسمش بزن.</p>
+        <div class="chips names members"></div><p class="note">${group ? 'برای حذف عضو روی اسمش بزن.' : 'لازم نیست کسی را اضافه کنی؛ می‌توانی بعد از ساخت، لینک دعوت بفرستی.'}</p>
         <button type="submit" class="btn primary block-btn">ذخیره</button></form>`);
       const form = $('form', el), input = $('[name=member]', form);
       const draw = () => { $('.members', form).innerHTML = members.map((m, i) => `<button type="button" class="chip" data-i="${i}">${esc(m.name)} ✕</button>`).join(''); };
@@ -61,7 +61,7 @@
         add();
         const title = val(form, 'title') || 'دنگ';
         if (group) {
-          if (members.length < 2) return toast('حداقل دو عضو لازم است');
+          if (!members.length) return toast('حداقل یک عضو لازم است');
           const kept = new Set(members.map(m => m.id));
           group.removed = [...new Set([...(group.removed || []), ...[...before].filter(id => !kept.has(id))])];
           // عضوی که هم‌زمان از گوشی دیگر رسیده حذف نمی‌شود
@@ -71,13 +71,14 @@
         }
         const mine = val(form, 'mine') || 'من';
         const others = members.filter(m => C.personKey(m.name) !== C.personKey(mine));
-        if (!others.length) return toast('حداقل یک عضو دیگر اضافه کن');
         const me = { id: C.uid(), name: mine };
         const g = { id: C.uid(), title, members: [me, ...others], expenses: [], removed: [], me: me.id, metaAt: Date.now(), updatedAt: Date.now(), remote: null };
         state.settings.myName = mine;
+        if (state.settings.sync) g.remote = { ...state.settings.sync, key: S.newKey() };
         state.groups.push(g);
         save();
         reopen(g.id);
+        syncGroup(g);
       });
       draw();
     }
@@ -115,41 +116,67 @@
       const drop = () => { Object.assign(current(), { deleted: true, updatedAt: Date.now() }); touch(g); reopen(g.id); };
       if (e?.kind === 'transfer') return ask('این تسویه حذف شود؟', 'حذف', drop);
       let paidBy = e?.paidBy || g.me || g.members[0].id;
-      let custom = !!e?.custom;
+      let mode = e?.split?.mode || (e?.custom ? 'custom' : 'equal');
       const among = new Set(e ? e.among : g.members.map(m => m.id));
+      const weighted = () => mode === 'ratio' || mode === 'percent';
+      const number = text => Number(C.enDigits(text).replace(/[٫/،,]/g, '.')) || 0;
+      const shown = n => fa(String(n));
       const el = openSheet(e ? 'ویرایش خرج' : 'خرج تازه', `<form novalidate>
         ${textField('title', 'بابت چی؟', e?.title, 'placeholder="شام، بنزین، ویلا…"')}
         ${moneyField('amount', 'مبلغ کل (تومان)', e?.amount || 0)}
         <div class="field"><span>چه کسی پول را داد؟</span><div class="chips names payer">${g.members.map(m => `<button type="button" class="chip ${m.id === paidBy ? 'on' : ''}" data-p="${m.id}">${esc(m.name)}</button>`).join('')}</div></div>
-        <div class="field"><span>تقسیم</span><div class="seg"><button type="button" data-mode="equal" class="${custom ? '' : 'on'}">مساوی</button><button type="button" data-mode="custom" class="${custom ? 'on' : ''}">مبلغ دلخواه</button></div></div>
-        <div class="split-list">${g.members.map(m => `<div class="share" data-m="${m.id}"><button type="button" class="chip ${among.has(m.id) ? 'on' : ''}" data-s="${m.id}">${esc(m.name)}</button>
-          <input class="input money" name="s_${m.id}" inputmode="numeric" placeholder="۰" value="${e?.custom?.[m.id] ? C.money(e.custom[m.id]) : ''}" aria-label="سهم ${esc(m.name)}"><span class="per"></span></div>`).join('')}</div>
+        <div class="field"><span>تقسیم</span><div class="seg">${[['equal', 'مساوی'], ['ratio', 'نسبت'], ['percent', 'درصد'], ['custom', 'مبلغ']].map(([v, l]) => `<button type="button" data-mode="${v}" class="${mode === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <div class="split-list">${g.members.map(m => `<div class="share" data-m="${m.id}"><button type="button" class="chip" data-s="${m.id}">${esc(m.name)}</button>
+          <input class="input money" name="s_${m.id}" inputmode="numeric" placeholder="۰" value="${e?.custom?.[m.id] ? C.money(e.custom[m.id]) : ''}" aria-label="مبلغ سهم ${esc(m.name)}">
+          <input class="input weight" name="w_${m.id}" inputmode="decimal" placeholder="۰" value="${e?.split?.values[m.id] ? shown(e.split.values[m.id]) : ''}" aria-label="نسبت یا درصد ${esc(m.name)}">
+          <span class="per"></span></div>`).join('')}</div>
         <p class="note sum" aria-live="polite"></p>
         ${dateField('date', 'تاریخ', e ? e.date : today())}
         <button type="submit" class="btn primary block-btn">ذخیره</button>
         ${e ? '<button type="button" class="btn danger block-btn" data-del>حذف این خرج</button>' : ''}</form>`);
       const form = $('form', el);
-      const read = () => Object.fromEntries(g.members.map(m => [m.id, C.parseAmount(val(form, 's_' + m.id))]).filter(x => x[1]));
+      const inOrder = () => g.members.map(m => m.id);
+      const read = () => Object.fromEntries(inOrder().map(id => [id, C.parseAmount(val(form, 's_' + id))]).filter(x => x[1]));
+      const weights = () => Object.fromEntries(inOrder().map(id => [id, number(val(form, 'w_' + id))]).filter(x => x[1] > 0));
+      const total = o => Object.values(o).reduce((s, v) => s + v, 0);
+      // مقدار اولیه هنگام رفتن به نسبت یا درصد
+      const fill = () => {
+        const ids = inOrder().filter(id => among.has(id));
+        const start = mode === 'ratio' ? Object.fromEntries(ids.map(id => [id, 1]))
+          : Object.fromEntries(Object.entries(X.allocate(10000, Object.fromEntries(ids.map(id => [id, 1])))).map(([id, v]) => [id, v / 100]));
+        for (const id of inOrder()) $(`[name="w_${id}"]`, form).value = start[id] ? shown(start[id]) : '';
+      };
       const draw = () => {
         const amount = C.parseAmount(val(form, 'amount'));
-        const equal = !custom && among.size && amount ? X.shares({ amount, among: g.members.map(m => m.id).filter(id => among.has(id)) }) : {};
+        const w = weights();
+        const parts = !amount ? {} : weighted() ? (total(w) ? X.allocate(amount, w) : {})
+          : mode === 'equal' && among.size ? X.shares({ amount, among: inOrder().filter(id => among.has(id)) }) : {};
         for (const row of $$('.share', form)) {
           const id = row.dataset.m;
-          $('[data-s]', row).classList.toggle('on', custom || among.has(id));
-          $('input', row).hidden = !custom;
-          $('.per', row).hidden = custom;
-          $('.per', row).textContent = equal[id] ? C.money(equal[id]) : '';
+          $('[data-s]', row).classList.toggle('on', mode === 'custom' || (weighted() ? !!w[id] : among.has(id)));
+          $('.money', row).hidden = mode !== 'custom';
+          $('.weight', row).hidden = !weighted();
+          $('.per', row).hidden = mode === 'custom';
+          $('.per', row).textContent = parts[id] ? C.money(parts[id]) : '';
         }
-        const rest = amount - Object.values(read()).reduce((s, v) => s + v, 0);
-        $('.sum', form).textContent = !custom ? 'روی اسم کسی که سهم ندارد بزن.' : rest ? `${rest > 0 ? 'مانده' : 'اضافه'}: ${C.money(Math.abs(rest))} تومان` : 'جمع سهم‌ها درست است.';
+        const rest = amount - total(read());
+        const over = 100 - total(w);
+        $('.sum', form).textContent = mode === 'equal' ? 'روی اسم کسی که سهم ندارد بزن.'
+          : mode === 'ratio' ? 'عدد ۲ یعنی دو برابرِ سهم عدد ۱. برای بدون سهم، خالی بگذار.'
+          : mode === 'percent' ? (Math.abs(over) < 0.001 ? 'جمع درصدها ۱۰۰ است.' : `${over > 0 ? 'مانده' : 'اضافه'}: ${shown(Math.round(Math.abs(over) * 100) / 100)} درصد`)
+          : rest ? `${rest > 0 ? 'مانده' : 'اضافه'}: ${C.money(Math.abs(rest))} تومان` : 'جمع سهم‌ها درست است.';
       };
       form.addEventListener('input', draw);
       form.addEventListener('click', ev => {
         const b = ev.target.closest('button');
         if (!b) return;
         if (b.dataset.p) { paidBy = b.dataset.p; $$('.payer .chip', form).forEach(x => x.classList.toggle('on', x === b)); }
-        else if (b.dataset.mode) { custom = b.dataset.mode === 'custom'; $$('[data-mode]', form).forEach(x => x.classList.toggle('on', x === b)); }
-        else if (b.dataset.s && !custom) { among.has(b.dataset.s) ? among.delete(b.dataset.s) : among.add(b.dataset.s); }
+        else if (b.dataset.mode) {
+          mode = b.dataset.mode;
+          $$('[data-mode]', form).forEach(x => x.classList.toggle('on', x === b));
+          if (weighted()) fill();
+        }
+        else if (b.dataset.s && mode === 'equal') { among.has(b.dataset.s) ? among.delete(b.dataset.s) : among.add(b.dataset.s); }
         else if (b.hasAttribute('data-del')) {
           return ask('این خرج حذف شود؟', 'حذف', drop);
         }
@@ -159,11 +186,20 @@
         ev.preventDefault();
         const amount = C.parseAmount(val(form, 'amount'));
         if (!amount) return toast('مبلغ را وارد کن');
-        const shares = custom ? read() : null;
-        const ids = custom ? Object.keys(shares) : g.members.map(m => m.id).filter(id => among.has(id));
+        let shares = null, split = null;
+        if (mode === 'custom') {
+          shares = read();
+          if (total(shares) !== amount) return toast('جمع سهم‌ها با مبلغ کل برابر نیست');
+        } else if (weighted()) {
+          const values = weights();
+          if (!total(values)) return toast('حداقل یک نفر باید سهم داشته باشد');
+          if (mode === 'percent' && Math.abs(total(values) - 100) >= 0.001) return toast('جمع درصدها باید ۱۰۰ باشد');
+          shares = X.allocate(amount, values);
+          split = { mode, values };
+        }
+        const ids = shares ? Object.keys(shares) : inOrder().filter(id => among.has(id));
         if (!ids.length) return toast('حداقل یک نفر باید سهم داشته باشد');
-        if (custom && Object.values(shares).reduce((s, v) => s + v, 0) !== amount) return toast('جمع سهم‌ها با مبلغ کل برابر نیست');
-        const data = { kind: 'expense', title: val(form, 'title'), amount, paidBy, among: ids, custom: shares, date: val(form, 'date') || null, deleted: false, updatedAt: Date.now() };
+        const data = { kind: 'expense', title: val(form, 'title'), amount, paidBy, among: ids, custom: shares, split, date: val(form, 'date') || null, deleted: false, updatedAt: Date.now() };
         if (e) Object.assign(current(), data);
         else g.expenses.push({ id: C.uid(), ...data });
         touch(g);
@@ -203,20 +239,19 @@
       });
     }
     function openImport() {
-      const el = openSheet('دریافت دنگ', `<form novalidate><label class="field"><span>پیامی که برایت فرستاده‌اند را اینجا بچسبان</span><textarea class="input" name="code" rows="6" dir="auto"></textarea></label>
+      const el = openSheet('دریافت دنگ', `<form novalidate><label class="field"><span>لینک دعوت یا پیامی که برایت فرستاده‌اند</span><textarea class="input" name="code" rows="6" dir="auto"></textarea></label>
         <button type="submit" class="btn primary block-btn">دریافت</button></form>`);
       const form = $('form', el);
       form.addEventListener('submit', async ev => {
         ev.preventDefault();
         const text = val(form, 'code');
+        if (S.isInvite(text)) return join(text);
         let incoming;
-        try {
-          if (text.includes('SBKS1:')) { toast('در حال اتصال…'); incoming = await S.join(text); }
-          else incoming = X.decodeGroup(text);
-        } catch (err) { return toast(text.includes('SBKS1:') ? err.message : 'کد دنگ درست نیست؛ کل پیام را کپی کن'); }
+        try { incoming = X.decodeGroup(text); }
+        catch (err) { return toast('کد دنگ درست نیست؛ کل پیام را کپی کن'); }
         const i = state.groups.findIndex(g => g.id === incoming.id);
         if (i < 0) state.groups.push(incoming);
-        else Object.assign(state.groups[i], X.mergeGroup(state.groups[i], incoming), { remote: incoming.remote || state.groups[i].remote });
+        else Object.assign(state.groups[i], X.mergeGroup(state.groups[i], incoming));
         save();
         reopen(incoming.id);
         toast(i < 0 ? 'گروه اضافه شد' : 'تغییرها ادغام شد');
@@ -232,7 +267,7 @@
       if (!g.remote) {
         return `<button class="btn block-btn" data-act="${state.settings.sync ? 'syncOn' : 'syncSetup'}" data-id="${g.id}">${icon('repeat')}روشن کردن همگام‌سازی</button>`;
       }
-      return `<p class="note sync-status ${status[g.id]?.error ? 'late' : ''}">${statusText(g)}</p>
+      return `${g.members.length < 2 ? '<p class="note">هنوز کسی عضو نشده؛ لینک دعوت بفرست.</p>' : ''}<p class="note sync-status ${status[g.id]?.error ? 'late' : ''}">${statusText(g)}</p>
         <div class="btns top"><button class="btn primary" data-act="syncInvite" data-id="${g.id}">دعوت دوستان</button><button class="btn" data-act="syncNow" data-id="${g.id}">${icon('repeat')}همگام‌سازی</button></div>`;
     }
 
@@ -332,12 +367,12 @@
     function openInvite(id) {
       const g = find(id);
       const el = openSheet('دعوت دوستان', `<p class="note"><b>این کد را فقط برای اعضای مطمئن بفرست.</b> توکن مخزن داخل آن است و هر کس آن را داشته باشد می‌تواند داده‌های مخزن دنگ را بخواند، تغییر دهد یا پاک کند.</p>
-        <p class="note">دوستت سبک‌بار را نصب می‌کند، کل پیام را کپی می‌کند و در «دریافت دنگ» می‌چسباند.</p>
-        <button class="btn primary block-btn" data-a="send">ارسال کد دعوت</button>`);
+        <p class="note">دوستت روی لینک می‌زند، اسمش را می‌نویسد و عضو می‌شود. در آیفون، اگر اپ را نصب کرده، لینک را کپی کند و در «دریافت دنگ» بچسباند.</p>
+        <button class="btn primary block-btn" data-a="send">ارسال لینک دعوت</button>`);
       $('[data-a=send]', el).addEventListener('click', async () => {
         await syncGroup(g);
         if (status[g.id]?.error) return toast(status[g.id].error);
-        const text = `دعوت به دنگ «${g.title}» در سبک‌بار\nhttps://aalihosseiny.github.io/sabokbar/\nاین پیام را کپی کن و در «دریافت دنگ» بچسبان:\n${S.invite(g)}`;
+        const text = `دعوت به دنگ «${g.title}» در سبک‌بار\n${S.invite(g, location.origin + location.pathname)}`;
         try {
           if (navigator.share) await navigator.share({ text });
           else { await navigator.clipboard.writeText(text); toast('کپی شد'); }
@@ -346,6 +381,53 @@
           try { await navigator.clipboard.writeText(text); toast('کپی شد'); }
           catch (e) { toast('دوباره دکمه را بزن'); }
         }
+      });
+    }
+
+    // ---------- عضو شدن با لینک دعوت ----------
+    async function join(text) {
+      toast('در حال اتصال…');
+      let incoming;
+      try { incoming = await S.join(text); }
+      catch (err) { return toast(err.message); }
+      const mine = find(incoming.id);
+      if (mine?.me) {
+        Object.assign(mine, X.mergeGroup(mine, incoming), { remote: incoming.remote });
+        save(); reopen(mine.id);
+        return toast('قبلاً عضو این گروه هستی');
+      }
+      openJoinSheet(incoming);
+    }
+
+    function openJoinSheet(incoming) {
+      const el = openSheet(`عضویت در «${incoming.title}»`, `<form novalidate>${textField('name', 'اسم تو', state.settings.myName)}
+        <button type="submit" class="btn primary block-btn">عضو می‌شوم</button>
+        <p class="note">اگر اسمت از قبل در گروه هست، روی آن بزن:</p>
+        <div class="chips names">${incoming.members.map(m => `<button type="button" class="chip" data-v="${m.id}">${esc(m.name)}</button>`).join('')}</div></form>`);
+      const form = $('form', el);
+      const enter = (memberId, newName) => {
+        let g = find(incoming.id);
+        if (g) Object.assign(g, X.mergeGroup(g, incoming), { remote: incoming.remote });
+        else state.groups.push(g = incoming);
+        if (newName) g.members.push({ id: memberId, name: newName });
+        g.me = memberId;
+        g.updatedAt = Date.now();
+        state.settings.myName = newName || nameOf(g, memberId);
+        save();
+        reopen(g.id);
+        toast('عضو شدی');
+        syncGroup(g);
+      };
+      form.addEventListener('click', ev => {
+        const id = ev.target.closest('[data-v]')?.dataset.v;
+        if (id) enter(id);
+      });
+      form.addEventListener('submit', ev => {
+        ev.preventDefault();
+        const name = val(form, 'name');
+        if (!name) return toast('اسمت را بنویس');
+        if (incoming.members.some(m => C.personKey(m.name) === C.personKey(name))) return toast('این اسم در گروه هست؛ اگر خودتی روی آن بزن');
+        enter(C.uid(), name);
       });
     }
 
@@ -414,7 +496,7 @@
     }
 
     return {
-      cards, personImage,
+      cards, personImage, join,
       actions: {
         groupNew: () => openGroupForm(),
         groupEdit: b => openGroupForm(find(b.dataset.id)),

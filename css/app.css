@@ -130,7 +130,9 @@ h2 button { font-size: 12.5px; font-weight: 500; min-height: 34px; padding: 0 14
 .chips.names .chip.on, .share .chip.on { background: var(--block); color: #fff; border-color: var(--block); }
 .share { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 .share .input.money { flex: 1; min-width: 0; font-size: 18px; min-height: 44px; }
-.share .per { font-weight: 700; }
+.share .per { font-weight: 700; min-width: 76px; text-align: left; }
+.share .input.weight { width: 72px; min-height: 44px; text-align: center; margin-inline-start: auto; }
+.share [hidden] { display: none; }
 .mini-btn { flex: none; min-height: 36px; padding: 4px 14px; border-radius: 99px; background: var(--mint); color: var(--on-pastel); font-size: 12px; font-weight: 700; }
 
 /* کارت بدهی */

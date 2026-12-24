@@ -2,7 +2,6 @@
 (function (root) {
   'use strict';
   const X = typeof module !== 'undefined' ? require('./extra.js') : root.Extra;
-  const PREFIX = 'SBKS1:';
 
   const toB64 = bytes => btoa(String.fromCharCode(...bytes));
   const fromB64 = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
@@ -81,21 +80,29 @@
     throw new Error('چند نفر هم‌زمان ثبت کردند؛ دوباره امتحان کن');
   }
 
-  // کد دعوت: نشانی مخزن، توکن، کلید رمز و شناسه گروه
-  const invite = g => PREFIX + btoa(JSON.stringify({ r: g.remote.repo, t: g.remote.token, k: g.remote.key, g: g.id }));
+  // لینک دعوت: نشانی مخزن، توکن، کلید رمز و شناسه گروه. بخش بعد از # به سرور سایت فرستاده نمی‌شود
+  const urlKey = k => k.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const invite = (g, base) => `${base}#j=${[g.remote.repo, g.remote.token, urlKey(g.remote.key), g.id].join('~')}`;
+
+  const isInvite = text => /#j=|SBKS1:/.test(text);
+  function parseInvite(text) {
+    const link = String(text).match(/#j=([\w./-]+)~([\w-]+)~([\w-]{43})~([\w-]+)/);
+    if (link) return { r: link[1], t: link[2], k: link[3].replace(/-/g, '+').replace(/_/g, '/') + '=', g: link[4] };
+    // کدهای قدیمی
+    const code = String(text).match(/SBKS1:([A-Za-z0-9+/=]+)/);
+    try { return JSON.parse(atob(code[1])); } catch (e) { throw new Error('لینک دعوت درست نیست'); }
+  }
 
   async function join(text, fetchFn = fetch) {
-    const m = String(text).match(/SBKS1:([A-Za-z0-9+/=]+)/);
-    let o;
-    try { o = JSON.parse(atob(m[1])); } catch (e) { throw new Error('کد دعوت درست نیست'); }
+    const o = parseInvite(text);
     const [probe] = X.normalizeGroups([{ id: o.g, members: [{ id: 'x', name: 'x' }], expenses: [], remote: { repo: o.r, token: o.t, key: o.k } }]);
-    if (!probe?.remote) throw new Error('کد دعوت درست نیست');
+    if (!probe?.remote) throw new Error('لینک دعوت درست نیست');
     const found = await download(probe, fetchFn);
     if (!found) throw new Error('گروه در مخزن پیدا نشد');
     return { ...found.group, remote: probe.remote };
   }
 
-  const api = { newKey, seal, unseal, repoName, checkRepo, sync, invite, join };
+  const api = { newKey, seal, unseal, repoName, checkRepo, sync, invite, isInvite, join };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Sync = api;
 })(this);

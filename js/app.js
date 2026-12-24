@@ -972,9 +972,34 @@
   });
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
 
+  // ---------- لینک دعوت ----------
+  function joinFromLink() {
+    if (!location.hash.startsWith('#j=')) return;
+    const link = location.href;
+    // توکن داخل لینک در تاریخچه مرورگر نماند
+    history.replaceState(null, '', location.pathname);
+    closeAll();
+    tab = 'list'; listMode = 'dong'; render(true);
+    // در آیفون لینک در Safari باز می‌شود که داده‌اش از اپ نصب‌شده جداست
+    if (!isIos || standalone()) return dong.join(link);
+    const el = openSheet('دعوت به دنگ', `<p>اگر <b>سبک‌بار</b> روی صفحه اصلی گوشی‌ات نصب است، لینک را کپی کن، اپ را باز کن و در <b>دفتر ← دنگ ← دریافت دنگ</b> بچسبان.</p>
+      <button class="btn primary block-btn" data-a="copy">کپی لینک</button>
+      <button class="btn block-btn" data-a="here">همین‌جا در Safari عضو می‌شوم</button>
+      <p class="note">داده‌های Safari از اپ نصب‌شده جداست و اگر مدتی سر نزنی ممکن است پاک شود.</p>`);
+    el.addEventListener('click', async e => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'copy') {
+        try { await navigator.clipboard.writeText(link); toast('کپی شد؛ حالا اپ را باز کن'); }
+        catch (err) { toast('کپی کردن ممکن نشد'); }
+      } else if (a === 'here') { closeSheet(); dong.join(link); }
+    });
+  }
+  window.addEventListener('hashchange', joinFromLink);
+
   applyTheme();
   render(true);
   lock();
+  joinFromLink();
   updateBadge();
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
