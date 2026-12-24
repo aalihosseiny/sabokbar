@@ -128,42 +128,40 @@
 
   const quickForm = `<form id="quick" class="quickadd" autocomplete="off"><input name="q" enterkeyhint="go" placeholder="بنویس: ۵ میلیون به علی بدهکارم تا ۱۵ بهمن" aria-label="ثبت سریع با یک جمله"><button type="submit" aria-label="ثبت">${icon('plus')}</button></form>`;
 
-  const expenseBanner = () => {
-    const waiting = expense.pendingCount(), total = expense.monthTotal();
-    return `<button class="banner" data-act="expenses">${icon('list')}<div><b>هزینه‌ها</b><small>${waiting ? `${fa(waiting)} مورد دسته‌بندی نشده` : total ? `این ماه ${M(total)} تومان` : 'از پیامک بانک وارد کن'}</small></div>${icon('next')}</button>`;
-  };
+  const quickActions = () => `<div class="actions">${[['exSync', 'repeat', 'همگام‌سازی'], ['exAddOut', 'plus', 'خرج تازه'], ['add', 'arrowOut', 'بدهی تازه'], ['receiveNew', 'arrowIn', 'طلب تازه']]
+    .map(([act, ic, label]) => `<button data-act="${act}"><i>${icon(ic)}</i>${label}</button>`).join('')}</div>`;
+  const bannerHtml = (act, ic, title, small, extra = '') => `<button class="banner ${extra}" data-act="${act}">${icon(ic)}<div><b>${title}</b><small>${small}</small></div>${icon('next')}</button>`;
 
   function viewHome() {
-    if (!state.debts.length) return quickForm + expenseBanner() + installBanner() + empty('هنوز چیزی ثبت نشده', 'قسط، چک، بدهی یا طلبت را اضافه کن تا سررسیدها یادت نرود.', true);
     const s = C.stats(state.debts, today()), t = C.iso2j(today());
-    const pct = s.monthTotal ? Math.round(s.monthPaid / s.monthTotal * 100) : 0;
     const open = C.openItems(state.debts);
     const soon = open.filter(x => x.it.due && x.it.due >= today() && C.diffDays(x.it.due, today()) <= 2);
-    const upcoming = open.filter(x => x.it.due && x.it.due >= today()).slice(0, 5);
+    const upcoming = open.filter(x => x.it.due && x.it.due >= today()).slice(0, 3);
     const needBackup = !state.settings.lastBackup || C.diffDays(today(), state.settings.lastBackup) > 30;
-    return `<div class="total"><div class="label">مانده پرداخت ${C.MONTHS[t.jm - 1]}</div>
-        <div class="big">${M(s.monthTotal - s.monthPaid)}<small>تومان</small><span class="delta ok">${fa(pct)}٪ پرداخت شد</span></div></div>
-      <div class="pair">
-        <button class="pillbtn outline" data-act="add"><i>${icon('up')}</i>ثبت بدهی</button>
-        <span class="link">${icon('link')}</span>
-        <button class="pillbtn solid" data-act="add" data-preset="receive"><i>${icon('down')}</i>ثبت طلب</button>
-      </div>
-      ${quickForm}
-      ${expenseBanner()}
-      <div>${installBanner()}
-      ${s.overdue.length ? `<button class="banner danger" data-act="overdue">${icon('alert')}<div><b>${fa(s.overdue.length)} پرداخت معوق</b><small>جمعاً ${M(s.overdueTotal)} تومان</small></div>${icon('next')}</button>` : ''}
-      ${soon.length ? `<button class="banner" data-act="item" data-id="${soon[0].d.id}" data-item="${soon[0].it.id}">${icon('alert')}<div><b>${esc(soon[0].d.title)}</b><small>${rel(soon[0].it.due)[0]}${soon.length > 1 ? ` و ${fa(soon.length - 1)} مورد دیگر` : ''}</small></div>${icon('next')}</button>` : ''}
-      </div>
-      ${chartCard(s)}
-      <div><h2>سررسیدهای پیش رو <button data-act="tab" data-tab="calendar">تقویم</button></h2>
-        <div class="list block">${upcoming.map(itemRow).join('') || '<div class="empty">سررسیدی در پیش نیست.</div>'}</div>
-        ${upcoming.length ? '<p class="note">برای تسویه سریع، ردیف را به چپ یا راست بکش.</p>' : ''}</div>
+    const waiting = expense.pendingCount(), recent = expense.recent(3);
+    const dongNet = state.groups.reduce((sum, g) => sum + (g.me ? X.balances(g)[g.me] : 0), 0);
+    const banners = [
+      installBanner(),
+      waiting ? bannerHtml('exSort', 'alert', `${fa(waiting)} تراکنش دسته‌بندی نشده`, 'بزن تا سریع ثبت کنی') : '',
+      s.overdue.length ? bannerHtml('overdue', 'alert', `${fa(s.overdue.length)} پرداخت معوق`, `جمعاً ${M(s.overdueTotal)} تومان`, 'danger') : '',
+      soon.length ? `<button class="banner" data-act="item" data-id="${soon[0].d.id}" data-item="${soon[0].it.id}">${icon('bell')}<div><b>${esc(soon[0].d.title)}</b><small>${rel(soon[0].it.due)[0]}${soon.length > 1 ? ` و ${fa(soon.length - 1)} مورد دیگر` : ''}</small></div>${icon('next')}</button>` : ''
+    ].join('');
+    const debts = !state.debts.length ? '' : `<div><h2>سررسیدهای پیش رو <button data-act="tab" data-tab="calendar">تقویم</button></h2>
+        <div class="list block">${upcoming.map(itemRow).join('') || '<div class="empty">سررسیدی در پیش نیست.</div>'}</div></div>
       <div class="tiles">
         <button class="tile peach" data-act="tab" data-tab="list"><span>کل بدهی</span><b>${M(s.payTotal)}</b></button>
         <button class="tile lav" data-act="receive"><span>کل طلب</span><b>${M(s.receiveTotal)}</b></button>
-        <button class="tile wide" data-act="tab" data-tab="report"><span>${s.freeDate ? 'رهایی از بدهی (بدون هزینه‌های ثابت)' : 'وضعیت'}</span><b>${s.freeDate ? `${dateText(s.freeDate, true)} · ${s.freeDate < today() ? 'معوق' : fa(C.diffDays(s.freeDate, today())) + ' روز مانده'}` : 'بدهی سررسیددار نداری'}</b></button>
-      </div>
-      ${needBackup && state.debts.length > 2 ? `<button class="banner" data-act="backup" style="margin-top:12px">${icon('down')}<div><b>از داده‌ها پشتیبان بگیر</b><small>اطلاعات فقط روی همین دستگاه است</small></div>${icon('next')}</button>` : ''}`;
+        <button class="tile wide" data-act="tab" data-tab="report"><span>مانده پرداخت ${C.MONTHS[t.jm - 1]}</span><b>${M(s.monthTotal - s.monthPaid)} تومان</b></button>
+      </div>`;
+    return `${expense.homeCard()}
+      ${quickActions()}
+      ${quickForm}
+      <div>${banners}</div>
+      ${debts}
+      ${recent ? `<div><h2>تراکنش‌های اخیر <button data-act="tab" data-tab="tx">همه</button></h2><div class="list block">${recent}</div></div>` : ''}
+      ${state.groups.length ? `<div style="margin-top:12px">${bannerHtml('goDong', 'user', 'دنگ', dongNet > 0 ? `طلب تو ${M(dongNet)} تومان` : dongNet < 0 ? `بدهی تو ${M(-dongNet)} تومان` : 'حسابت صاف است')}</div>` : ''}
+      ${!state.debts.length && !recent && !state.groups.length ? empty('هنوز چیزی ثبت نشده', 'پیامک‌های بانک را همگام کن، یا قسط، چک و طلبت را ثبت کن.', true) : ''}
+      ${needBackup && state.debts.length > 2 ? `<div style="margin-top:12px">${bannerHtml('backup', 'down', 'از داده‌ها پشتیبان بگیر', 'اطلاعات فقط روی همین دستگاه است')}</div>` : ''}`;
   }
 
   function installBanner() {
@@ -198,9 +196,9 @@
   const listBody = () => (listMode === 'people' ? peopleCards() : listCards());
 
   function viewList() {
-    const modes = `<div class="seg modes">${[['items', 'موارد'], ['people', 'اشخاص'], ['dong', 'دنگ'], ['expense', 'هزینه‌ها']].map(([v, l]) => `<button class="${listMode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div>`;
-    if (listMode === 'dong') return `${modes}<div class="cards">${dong.cards()}</div>`;
-    if (listMode === 'expense') return `${modes}${expense.view()}`;
+    const modes = `<div class="seg modes">${[['items', 'موارد'], ['people', 'اشخاص'], ['calendar', 'تقویم'], ['report', 'گزارش']].map(([v, l]) => `<button class="${listMode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div>`;
+    if (listMode === 'calendar') return modes + viewCalendar();
+    if (listMode === 'report') return modes + viewReport();
     if (listMode === 'people') {
       return `${modes}<input class="search" id="search" placeholder="جستجوی نام…" value="${esc(query)}" aria-label="جستجوی نام">
       <div class="cards" id="cards">${peopleCards()}</div>`;
@@ -268,12 +266,12 @@
       ${order.length ? `<div class="panel"><b class="h">ترتیب پیشنهادی تسویه</b>${order.map((o, i) => `<button class="step" data-act="detail" data-id="${o.d.id}"><em>${fa(i + 1)}</em><div><b>${esc(o.d.title)}</b><small>${o.why}</small></div><b>${M(C.remaining(o.d))}</b></button>`).join('')}<p class="note">معوق‌ها اول، بعد چک‌های نزدیک، بعد از کوچک‌ترین مانده. سود و جریمه در نظر گرفته نشده.</p></div>` : ''}`;
   }
 
-  const TABS = [['home', 'خانه', 'home'], ['list', 'دفتر', 'list'], null, ['calendar', 'تقویم', 'calendar'], ['report', 'گزارش', 'chart']];
-  const VIEWS = { home: viewHome, list: viewList, calendar: viewCalendar, report: viewReport };
+  const TABS = [['home', 'خانه', 'home'], ['tx', 'تراکنش‌ها', 'repeat'], null, ['list', 'بدهی‌ها', 'list'], ['dong', 'دنگ', 'user']];
+  const VIEWS = { home: viewHome, tx: () => expense.view(), list: viewList, dong: () => `<div class="cards">${dong.cards()}</div>` };
 
   function render(animate) {
     const t = C.iso2j(today());
-    const titles = { home: 'سبک‌بار', list: 'دفتر بدهی‌ها', calendar: 'تقویم سررسید', report: 'گزارش' };
+    const titles = { home: 'سبک‌بار', tx: 'تراکنش‌ها', list: 'بدهی و طلب', dong: 'دنگ' };
     $('#header').innerHTML = `<div><h1>${titles[tab]}</h1><small>${C.WEEKDAYS[C.weekday(today())]} ${fa(t.jd)} ${C.MONTHS[t.jm - 1]} ${fa(t.jy)}</small></div>
       <div class="tools"><button class="icon-btn" data-act="hide" aria-label="پنهان کردن مبالغ">${icon(state.settings.hide ? 'eyeOff' : 'eye')}</button>
       <button class="icon-btn" data-act="settings" aria-label="تنظیمات">${icon('gear')}</button></div>`;
@@ -284,12 +282,26 @@
     if (!dock.firstChild) {
       dock.innerHTML = TABS.map(x => x
         ? `<button data-act="tab" data-tab="${x[0]}">${icon(x[2])}${x[1]}</button>`
-        : `<button class="add" data-act="add" aria-label="افزودن"><span>${icon('plus')}</span></button>`).join('');
+        : `<button class="add" data-act="plus" aria-label="افزودن"><span>${icon('plus')}</span></button>`).join('');
     }
     $$('button[data-tab]', dock).forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   }
 
-  function go(name) { tab = name; scrollTo(0, 0); render(true); }
+  // تقویم و گزارش زیرمجموعه بدهی‌ها هستند
+  function go(name, sub) {
+    if (name === 'calendar' || name === 'report') { sub = name; name = 'list'; }
+    tab = name;
+    if (name === 'list') listMode = sub || 'items';
+    query = '';
+    scrollTo(0, 0);
+    render(true);
+  }
+
+  // دکمه افزودن: همه چیزهایی که می‌شود ثبت کرد
+  function openPlus() {
+    const options = [['exAddOut', 'arrowOut', 'خرج'], ['exAddIn', 'arrowIn', 'واریز'], ['newDebt', 'list', 'بدهی، قسط یا چک'], ['newReceive', 'spark', 'طلب'], ['newGroup', 'user', 'گروه دنگ']];
+    openSheet('چه چیزی ثبت کنیم؟', `<div class="tiles plus">${options.map(([act, ic, label]) => `<button class="tile" data-act="${act}">${icon(ic)}<b>${label}</b></button>`).join('')}</div>`);
+  }
 
   // ---------- برگه‌ها ----------
   const sheets = [];
@@ -832,13 +844,18 @@
   // ---------- رویدادها ----------
   const actions = {
     tab: b => go(b.dataset.tab),
+    plus: openPlus,
+    newDebt: () => { closeAll(); openForm(); },
+    newReceive: () => { closeAll(); openForm(null, undefined, 'receive'); },
+    receiveNew: () => openForm(null, undefined, 'receive'),
+    newGroup: () => { closeAll(); go('dong'); dong.actions.groupNew(); },
+    goDong: () => go('dong'),
     add: b => openForm(null, b.dataset.date, b.dataset.preset, b.dataset.party),
     name: b => {
       const f = b.closest('form');
       $('[name=party]', f).value = b.dataset.v;
       $('.names', f).innerHTML = nameChips(b.dataset.v);
     },
-    expenses: () => { tab = 'list'; listMode = 'expense'; query = ''; render(true); },
     mode: b => { listMode = b.dataset.v; query = ''; render(true); },
     person: b => openPerson(b.dataset.key),
     close: closeSheet,
@@ -998,7 +1015,7 @@
     const link = takeInvite();
     if (!link) return;
     closeAll();
-    tab = 'list'; listMode = 'dong'; render(true);
+    go('dong');
     dong.join(link);
   }
 
