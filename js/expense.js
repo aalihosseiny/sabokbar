@@ -291,10 +291,11 @@
       const step = (n, html) => `<div class="step"><em>${fa(n)}</em><div>${html}</div></div>`;
       openSheet('گرفتن پیامک‌های بانک', `<p class="note">یک بار میانبر را در برنامه <b>Shortcuts</b> بساز (iOS 26 یا بالاتر).</p><div class="panel">
         ${step(1, `اسم میانبر دقیقاً <b dir="ltr">${SHORTCUT}</b> باشد.`)}
-        ${step(2, '<b dir="ltr">Find Message</b> بدون هیچ فیلتری. مرتب‌سازی بر اساس تاریخ، جدیدترین اول، و <b dir="ltr">Limit</b> روی ۳۰۰.')}
-        ${step(3, '<b dir="ltr">Combine Text</b> روی <b dir="ltr">Body</b>، با جداکننده <b dir="ltr">Custom</b>: <b dir="ltr">=====</b>')}
-        ${step(4, '<b dir="ltr">Copy to Clipboard</b>، و گزینه <b dir="ltr">Local Only</b> را روشن کن.')}</div>
-        <p class="note">سبک‌بار خودش پیامک‌های بانکی را جدا می‌کند و بقیه را ذخیره نمی‌کند.</p>
+        ${step(2, '<b dir="ltr">Find Message</b> با یک فیلتر <b dir="ltr">Body contains</b>: «مانده». جدیدترین اول و <b dir="ltr">Limit</b> روی ۵۰.')}
+        ${step(3, '<b dir="ltr">Combine Text</b> روی <b dir="ltr">Body</b> نتیجه، با جداکننده <b dir="ltr">Custom</b>: <b dir="ltr">=====</b>')}
+        ${step(4, 'مراحل ۲ و ۳ را دوباره بساز، این بار با «موجودی».')}
+        ${step(5, 'اکشن <b dir="ltr">Text</b>: نتیجه اول، یک خط <b dir="ltr">=====</b>، نتیجه دوم.')}
+        ${step(6, '<b dir="ltr">Copy to Clipboard</b> با ورودی همان <b dir="ltr">Text</b>')}</div>
         <p class="note">هر بار «همگام‌سازی» را بزن و بعد از اجرای میانبر به سبک‌بار برگرد. پیامک تکراری دوباره ثبت نمی‌شود و متن پیامک‌ها نگه داشته نمی‌شود.</p>
         <button class="btn block-btn" data-act="exPaste">وارد کردن دستی متن</button>`);
     }
