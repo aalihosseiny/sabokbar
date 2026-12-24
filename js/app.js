@@ -973,33 +973,56 @@
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
 
   // ---------- لینک دعوت ----------
-  function joinFromLink() {
-    if (!location.hash.startsWith('#j=')) return;
+  // توکن داخل لینک در تاریخچه مرورگر نماند
+  function takeInvite() {
+    if (!location.hash.startsWith('#j=')) return null;
     const link = location.href;
-    // توکن داخل لینک در تاریخچه مرورگر نماند
     history.replaceState(null, '', location.pathname);
+    return link;
+  }
+  function joinFromLink() {
+    const link = takeInvite();
+    if (!link) return;
     closeAll();
     tab = 'list'; listMode = 'dong'; render(true);
-    // در آیفون لینک در Safari باز می‌شود که داده‌اش از اپ نصب‌شده جداست
-    if (!isIos || standalone()) return dong.join(link);
-    const el = openSheet('دعوت به دنگ', `<p>اگر <b>سبک‌بار</b> روی صفحه اصلی گوشی‌ات نصب است، لینک را کپی کن، اپ را باز کن و در <b>دفتر ← دنگ ← دریافت دنگ</b> بچسبان.</p>
-      <button class="btn primary block-btn" data-a="copy">کپی لینک</button>
-      <button class="btn block-btn" data-a="here">همین‌جا در Safari عضو می‌شوم</button>
-      <p class="note">داده‌های Safari از اپ نصب‌شده جداست و اگر مدتی سر نزنی ممکن است پاک شود.</p>`);
-    el.addEventListener('click', async e => {
-      const a = e.target.closest('[data-a]')?.dataset.a;
-      if (a === 'copy') {
-        try { await navigator.clipboard.writeText(link); toast('کپی شد؛ حالا اپ را باز کن'); }
-        catch (err) { toast('کپی کردن ممکن نشد'); }
-      } else if (a === 'here') { closeSheet(); dong.join(link); }
-    });
+    dong.join(link);
   }
-  window.addEventListener('hashchange', joinFromLink);
+
+  // ---------- روی گوشی فقط اپ نصب‌شده کار می‌کند ----------
+  const isMobile = /Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  function installGate() {
+    let invite = takeInvite();
+    const ios = !/Android/.test(navigator.userAgent);
+    const steps = ios
+      ? ['این صفحه را در <b>Safari</b> باز کن (نه داخل تلگرام یا برنامه دیگر).', 'دکمه <b>Share</b> را بزن.', '<b dir="ltr">Add to Home Screen</b> را انتخاب کن.', 'از آیکن <b>سبک‌بار</b> روی صفحه اصلی وارد شو.']
+      : ['این صفحه را در <b>Chrome</b> باز کن.', 'منوی سه‌نقطه را بزن.', '<b dir="ltr">Install app</b> یا <b dir="ltr">Add to Home screen</b> را انتخاب کن.', 'از آیکن <b>سبک‌بار</b> روی صفحه اصلی وارد شو.'];
+    const gate = document.createElement('div');
+    gate.id = 'gate';
+    const draw = () => {
+      gate.innerHTML = `<h1>سبک‌بار</h1><p>برای استفاده، اول سبک‌بار را روی صفحه اصلی گوشی نصب کن.</p>
+        <div class="panel">${steps.map((t, i) => `<div class="step"><em>${fa(i + 1)}</em><div>${t}</div></div>`).join('')}</div>
+        ${invite ? `<p><b>به یک دنگ دعوت شده‌ای.</b> قبل از نصب لینک را کپی کن، بعد در اپ: دفتر ← دنگ ← دریافت دنگ بچسبان.</p>
+          <button class="btn primary block-btn">کپی لینک دعوت</button>` : ''}`;
+      $('button', gate)?.addEventListener('click', async e => {
+        const button = e.currentTarget;
+        try { await navigator.clipboard.writeText(invite); button.textContent = 'کپی شد'; }
+        catch (err) { button.textContent = 'کپی ممکن نشد؛ لینک را از پیام کپی کن'; }
+      });
+    };
+    window.addEventListener('hashchange', () => { invite = takeInvite() || invite; draw(); });
+    draw();
+    document.body.classList.add('gated');
+    document.body.append(gate);
+  }
 
   applyTheme();
-  render(true);
-  lock();
-  joinFromLink();
+  if (isMobile && !standalone()) installGate();
+  else {
+    window.addEventListener('hashchange', joinFromLink);
+    render(true);
+    lock();
+    joinFromLink();
+  }
   updateBadge();
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

@@ -293,3 +293,8 @@ details summary { cursor: pointer; margin-top: 18px; padding: 10px 8px; font-wei
 .view-in > :nth-child(4) { animation-delay: .12s; } .view-in > :nth-child(n+5) { animation-delay: .16s; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* صفحه نصب روی گوشی */
+body.gated > :not(#gate) { display: none !important; }
+#gate { max-width: 480px; margin: 0 auto; padding: calc(32px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); }
+#gate h1 { margin-bottom: 8px; }
