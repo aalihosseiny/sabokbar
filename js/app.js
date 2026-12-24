@@ -47,12 +47,13 @@
     window.Expense.setCustom(cats);
     return cats;
   }
-  let state = { debts: [], groups: [], expenses: [], cats: [], accounts: [], settings: defaults() };
+  const plans = o => ({ budgets: window.Insight.normalizeBudgets(o.budgets, window.Expense.CATS), recurs: window.Insight.normalizeRecurs(o.recurs, window.Expense.CATS) });
+  let state = { debts: [], groups: [], expenses: [], cats: [], accounts: [], budgets: {}, recurs: [], settings: defaults() };
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const o = JSON.parse(raw);
-      state = { debts: C.normalize(o.debts), groups: X.normalizeGroups(o.groups), cats: loadCats(o.cats), expenses: window.Expense.normalizeExpenses(o.expenses), accounts: window.Accounts.normalizeAccounts(o.accounts), settings: { ...defaults(), ...o.settings } };
+      state = { debts: C.normalize(o.debts), groups: X.normalizeGroups(o.groups), cats: loadCats(o.cats), expenses: window.Expense.normalizeExpenses(o.expenses), accounts: window.Accounts.normalizeAccounts(o.accounts), ...plans(o), settings: { ...defaults(), ...o.settings } };
     }
   } catch (e) {
     // داده خراب را نگه می‌داریم تا از دست نرود
@@ -148,6 +149,7 @@
     const dongNet = state.groups.reduce((sum, g) => sum + (g.me ? X.balances(g)[g.me] : 0), 0);
     const banners = [
       installBanner(),
+      expense.alerts(true),
       waiting ? bannerHtml('exSort', 'alert', `${fa(waiting)} تراکنش دسته‌بندی نشده`, 'بزن تا سریع ثبت کنی') : '',
       s.overdue.length ? bannerHtml('overdue', 'alert', `${fa(s.overdue.length)} پرداخت معوق`, `جمعاً ${M(s.overdueTotal)} تومان`, 'danger') : '',
       soon.length ? `<button class="banner" data-act="item" data-id="${soon[0].d.id}" data-item="${soon[0].it.id}">${icon('bell')}<div><b>${esc(soon[0].d.title)}</b><small>${rel(soon[0].it.due)[0]}${soon.length > 1 ? ` و ${fa(soon.length - 1)} مورد دیگر` : ''}</small></div>${icon('next')}</button>` : ''
@@ -527,7 +529,11 @@
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'half' || a === 'max') { setMoney($('[name=pay]', form), a === 'max' ? rem : Math.ceil(rem / 2)); return; }
       if (a === 'remind') { openReminders(new Set([it.id])); return; }
-      if (a === 'unpay') { it.paidAmount = 0; it.paidAt = null; }
+      if (a === 'unpay') {
+        it.paidAmount = 0; it.paidAt = null;
+        // تراکنش وصل‌شده آزاد می‌شود
+        state.expenses.forEach(x => { if (x.link === it.id) { delete x.link; x.cat = null; } });
+      }
       else if (a === 'update') {
         const n = C.parseAmount(val(form, 'amount'));
         if (!n || n < it.paidAmount) return toast('مبلغ از پرداخت‌شده کمتر است');
@@ -701,7 +707,7 @@
   }
 
   async function backup() {
-    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, expenses: state.expenses, cats: state.cats, accounts: state.accounts, groups: state.groups.map(g => ({ ...g, remote: undefined })) }, null, 1);
+    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, expenses: state.expenses, cats: state.cats, accounts: state.accounts, budgets: state.budgets, recurs: state.recurs, groups: state.groups.map(g => ({ ...g, remote: undefined })) }, null, 1);
     if (await sendFile(`sabokbar-backup-${today()}.json`, data, 'application/json')) {
       state.settings.lastBackup = today(); save(); render();
     }
@@ -718,6 +724,7 @@
         state.cats = loadCats(o.cats);
         state.expenses = window.Expense.normalizeExpenses(o.expenses);
         state.accounts = window.Accounts.normalizeAccounts(o.accounts);
+        Object.assign(state, plans(o));
         // توکن در فایل پشتیبان نیست؛ اتصال گروه‌های همین گوشی می‌ماند
         state.groups = X.normalizeGroups(o.groups).map(g => ({ ...g, remote: state.groups.find(x => x.id === g.id)?.remote || null }));
         save(); closeAll(); render(true); toast('بازیابی شد');
@@ -936,7 +943,7 @@
       toast(r === 'granted' ? 'نشان آیکن فعال شد' : 'اجازه اعلان داده نشد');
     },
     wipe: () => ask('همه بدهی‌ها و طلب‌ها برای همیشه پاک می‌شوند و قابل بازگشت نیستند.', 'پاک کن', () => {
-      state.debts = []; state.groups = []; state.expenses = []; state.cats = loadCats([]); state.accounts = []; save(); closeAll(); render(true); toast('پاک شد');
+      state.debts = []; state.groups = []; state.expenses = []; state.cats = loadCats([]); state.accounts = []; state.budgets = {}; state.recurs = []; save(); closeAll(); render(true); toast('پاک شد');
     }),
     demo
   };
@@ -948,7 +955,7 @@
   Object.assign(actions, dong.actions);
   const expense = window.ExpenseUI({
     $, $$, esc, fa, M, icon, state, save, render, toast, openSheet, closeSheet, closeAll, ask,
-    moneyField, textField, dateField, val, dateText, today, go
+    moneyField, textField, dateField, val, dateText, today, go, sendFile
   });
   Object.assign(actions, expense.actions);
 
