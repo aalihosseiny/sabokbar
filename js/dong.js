@@ -1,7 +1,7 @@
 /* صفحه‌های دنگ و کارت تصویری. ابزارهای مشترک را از app.js می‌گیرد. */
 (function (root) {
   'use strict';
-  const C = root.Core, X = root.Extra;
+  const C = root.Core, X = root.Extra, S = root.Sync;
 
   root.DongUI = function (app) {
     const { $, $$, esc, fa, M, icon, state, save, render, toast, openSheet, closeSheet, closeAll, ask,
@@ -9,17 +9,18 @@
 
     const find = id => state.groups.find(g => g.id === id);
     const nameOf = (g, id) => g.members.find(m => m.id === id)?.name || '؟';
-    const touch = g => { g.updatedAt = Date.now(); save(); };
+    const touch = g => { g.updatedAt = Date.now(); save(); later(g); };
     const reopen = id => { closeAll(); render(); openGroup(id); };
 
     // ---------- فهرست گروه‌ها ----------
     function cards() {
       const list = [...state.groups].sort((a, b) => b.updatedAt - a.updatedAt);
       return `<div class="btns top"><button class="btn primary" data-act="groupNew">${icon('plus')}گروه تازه</button><button class="btn" data-act="groupImport">${icon('down')}دریافت دنگ</button></div>
+        <button class="btn block-btn" data-act="syncSetup">${icon('repeat')}${state.settings.sync ? 'همگام‌سازی: متصل' : 'اتصال برای همگام‌سازی'}</button>
         ${list.map((g, i) => {
           const net = g.me ? X.balances(g)[g.me] : null;
           return `<button class="card" style="--c:var(--${['mint', 'lav', 'peach', 'pink'][i % 4]})" data-act="group" data-id="${g.id}">
-            <span class="top"><span class="badge">${icon('user')}</span><span class="mid"><b class="t">${esc(g.title)}</b><small>${fa(g.members.length)} نفر · ${fa(X.live(g).length)} ثبت</small></span></span>
+            <span class="top"><span class="badge">${icon('user')}</span><span class="mid"><b class="t">${esc(g.title)}</b><small>${fa(g.members.length)} نفر · ${fa(X.live(g).length)} ثبت${g.remote ? ' · همگام' : ''}</small></span></span>
             <span class="amounts"><span><small>${net === null ? 'کل خرج' : net > 0 ? 'طلب تو' : net < 0 ? 'بدهی تو' : 'بی‌حسابی'}</small><br><b>${M(net === null ? X.spent(g) : Math.abs(net))}</b> <small>تومان</small></span></span></button>`;
         }).join('') || '<div class="empty boxed"><b>هنوز گروهی نداری</b>برای سفر، مهمانی یا هم‌خانگی یک گروه بساز.</div>'}`;
     }
@@ -27,6 +28,7 @@
     // ---------- ساخت و ویرایش گروه ----------
     function openGroupForm(group) {
       const members = group ? group.members.map(m => ({ ...m })) : [];
+      const before = new Set(members.map(m => m.id));
       const el = openSheet(group ? 'ویرایش گروه' : 'گروه تازه', `<form novalidate>
         ${textField('title', 'اسم گروه', group?.title, 'placeholder="مثلاً سفر شمال"')}
         ${group ? '' : textField('mine', 'اسم خودت', state.settings.myName)}
@@ -60,7 +62,10 @@
         const title = val(form, 'title') || 'دنگ';
         if (group) {
           if (members.length < 2) return toast('حداقل دو عضو لازم است');
-          Object.assign(group, { title, members });
+          const kept = new Set(members.map(m => m.id));
+          group.removed = [...new Set([...(group.removed || []), ...[...before].filter(id => !kept.has(id))])];
+          // عضوی که هم‌زمان از گوشی دیگر رسیده حذف نمی‌شود
+          Object.assign(group, { title, members: [...members, ...group.members.filter(m => !before.has(m.id) && !kept.has(m.id))], metaAt: Date.now() });
           touch(group);
           return reopen(group.id);
         }
@@ -68,7 +73,7 @@
         const others = members.filter(m => C.personKey(m.name) !== C.personKey(mine));
         if (!others.length) return toast('حداقل یک عضو دیگر اضافه کن');
         const me = { id: C.uid(), name: mine };
-        const g = { id: C.uid(), title, members: [me, ...others], expenses: [], me: me.id, updatedAt: Date.now() };
+        const g = { id: C.uid(), title, members: [me, ...others], expenses: [], removed: [], me: me.id, metaAt: Date.now(), updatedAt: Date.now(), remote: null };
         state.settings.myName = mine;
         state.groups.push(g);
         save();
@@ -83,13 +88,14 @@
       if (!g) return;
       const bal = X.balances(g), mine = g.me ? bal[g.me] : null, todo = X.settlements(g);
       const history = X.live(g).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.updatedAt - a.updatedAt);
-      openSheet(g.title, `<div class="pair">
+      const sheet = openSheet(g.title, `<div class="pair">
           <button class="pillbtn peach" data-act="expense" data-id="${g.id}"><i>${icon('plus')}</i>خرج تازه</button>
           <span class="link dark">${icon('user')}</span>
           <button class="pillbtn mint" data-act="groupShare" data-id="${g.id}"><i>${icon('up')}</i>ارسال دنگ</button></div>
         ${g.me ? '' : `<p class="note">تو کدام یک هستی؟</p><div class="chips names">${g.members.map(m => `<button class="chip" data-act="groupMe" data-id="${g.id}" data-v="${m.id}">${esc(m.name)}</button>`).join('')}</div>`}
         <div class="center"><div class="label">${mine === null ? 'کل خرج گروه' : mine > 0 ? 'تو طلبکاری' : mine < 0 ? 'تو بدهکاری' : 'حسابت صاف است'}</div><div class="big">${M(mine === null ? X.spent(g) : Math.abs(mine))}<small>تومان</small></div>
           ${mine === null ? '' : `<p class="note">کل خرج گروه: ${M(X.spent(g))} تومان</p>`}</div>
+        ${syncBox(g)}
         <h2>وضعیت اعضا</h2><div class="panel">${g.members.map(m => `<div class="kv"><span>${esc(m.name)}</span><span class="${bal[m.id] > 0 ? 'ok' : bal[m.id] < 0 ? 'late' : ''}">${bal[m.id] > 0 ? 'طلبکار ' : bal[m.id] < 0 ? 'بدهکار ' : ''}${M(Math.abs(bal[m.id]))}</span></div>`).join('')}</div>
         ${todo.length ? `<h2>چه کسی به چه کسی بدهد</h2><div class="list block">${todo.map(s => `<div class="row"><span class="mid"><b>${esc(nameOf(g, s.from))} ← ${esc(nameOf(g, s.to))}</b><small>${M(s.amount)} تومان</small></span>
           <button class="mini-btn" data-act="settle" data-id="${g.id}" data-from="${s.from}" data-to="${s.to}" data-v="${s.amount}">پرداخت شد</button></div>`).join('')}</div>` : ''}
@@ -98,13 +104,16 @@
           <span class="mid"><b>${esc(e.kind === 'transfer' ? `${nameOf(g, e.paidBy)} به ${nameOf(g, e.among[0])} داد` : e.title || 'خرج')}</b><small>${e.kind === 'transfer' ? 'تسویه' : `${esc(nameOf(g, e.paidBy))} داد · ${fa(e.among.length)} نفر`}${e.date ? ' · ' + dateText(e.date) : ''}</small></span>
           <span class="end"><b>${M(e.amount)}</b></span></button>`).join('') || '<div class="empty">هنوز خرجی ثبت نشده.</div>'}</div>
         <div class="btns"><button class="btn" data-act="groupEdit" data-id="${g.id}">ویرایش</button><button class="btn" data-act="groupImage" data-id="${g.id}">تصویر خلاصه</button><button class="btn danger" data-act="groupDelete" data-id="${g.id}">حذف</button></div>`);
+      sheet.dataset.group = g.id;
     }
 
     // ---------- خرج ----------
     function openExpense(groupId, expenseId) {
       const g = find(groupId);
       const e = g.expenses.find(x => x.id === expenseId);
-      if (e?.kind === 'transfer') return ask('این تسویه حذف شود؟', 'حذف', () => { e.deleted = true; e.updatedAt = Date.now(); touch(g); reopen(g.id); });
+      const current = () => g.expenses.find(x => x.id === expenseId);
+      const drop = () => { Object.assign(current(), { deleted: true, updatedAt: Date.now() }); touch(g); reopen(g.id); };
+      if (e?.kind === 'transfer') return ask('این تسویه حذف شود؟', 'حذف', drop);
       let paidBy = e?.paidBy || g.me || g.members[0].id;
       let custom = !!e?.custom;
       const among = new Set(e ? e.among : g.members.map(m => m.id));
@@ -142,7 +151,7 @@
         else if (b.dataset.mode) { custom = b.dataset.mode === 'custom'; $$('[data-mode]', form).forEach(x => x.classList.toggle('on', x === b)); }
         else if (b.dataset.s && !custom) { among.has(b.dataset.s) ? among.delete(b.dataset.s) : among.add(b.dataset.s); }
         else if (b.hasAttribute('data-del')) {
-          return ask('این خرج حذف شود؟', 'حذف', () => { e.deleted = true; e.updatedAt = Date.now(); touch(g); reopen(g.id); });
+          return ask('این خرج حذف شود؟', 'حذف', drop);
         }
         setTimeout(draw, 0); // دکمه‌های مبلغ سریع بعد از این کلیک مقدار را عوض می‌کنند
       });
@@ -155,7 +164,7 @@
         if (!ids.length) return toast('حداقل یک نفر باید سهم داشته باشد');
         if (custom && Object.values(shares).reduce((s, v) => s + v, 0) !== amount) return toast('جمع سهم‌ها با مبلغ کل برابر نیست');
         const data = { kind: 'expense', title: val(form, 'title'), amount, paidBy, among: ids, custom: shares, date: val(form, 'date') || null, deleted: false, updatedAt: Date.now() };
-        if (e) Object.assign(e, data);
+        if (e) Object.assign(current(), data);
         else g.expenses.push({ id: C.uid(), ...data });
         touch(g);
         reopen(g.id);
@@ -197,17 +206,146 @@
       const el = openSheet('دریافت دنگ', `<form novalidate><label class="field"><span>پیامی که برایت فرستاده‌اند را اینجا بچسبان</span><textarea class="input" name="code" rows="6" dir="auto"></textarea></label>
         <button type="submit" class="btn primary block-btn">دریافت</button></form>`);
       const form = $('form', el);
-      form.addEventListener('submit', ev => {
+      form.addEventListener('submit', async ev => {
         ev.preventDefault();
+        const text = val(form, 'code');
         let incoming;
-        try { incoming = X.decodeGroup(val(form, 'code')); }
-        catch (err) { return toast('کد دنگ درست نیست؛ کل پیام را کپی کن'); }
+        try {
+          if (text.includes('SBKS1:')) { toast('در حال اتصال…'); incoming = await S.join(text); }
+          else incoming = X.decodeGroup(text);
+        } catch (err) { return toast(text.includes('SBKS1:') ? err.message : 'کد دنگ درست نیست؛ کل پیام را کپی کن'); }
         const i = state.groups.findIndex(g => g.id === incoming.id);
         if (i < 0) state.groups.push(incoming);
-        else state.groups[i] = X.mergeGroup(state.groups[i], incoming);
+        else Object.assign(state.groups[i], X.mergeGroup(state.groups[i], incoming), { remote: incoming.remote || state.groups[i].remote });
         save();
         reopen(incoming.id);
         toast(i < 0 ? 'گروه اضافه شد' : 'تغییرها ادغام شد');
+      });
+    }
+
+    // ---------- همگام‌سازی ----------
+    const status = {}, running = new Set(), again = new Set(), timers = {};
+
+    const statusText = g => status[g.id]?.error ? status[g.id].error
+      : status[g.id]?.at ? `آخرین همگام‌سازی ${fa(status[g.id].at)}` : 'هنوز همگام نشده';
+    function syncBox(g) {
+      if (!g.remote) {
+        return `<button class="btn block-btn" data-act="${state.settings.sync ? 'syncOn' : 'syncSetup'}" data-id="${g.id}">${icon('repeat')}روشن کردن همگام‌سازی</button>`;
+      }
+      return `<p class="note sync-status ${status[g.id]?.error ? 'late' : ''}">${statusText(g)}</p>
+        <div class="btns top"><button class="btn primary" data-act="syncInvite" data-id="${g.id}">دعوت دوستان</button><button class="btn" data-act="syncNow" data-id="${g.id}">${icon('repeat')}همگام‌سازی</button></div>`;
+    }
+
+    const topSheet = () => [...document.querySelectorAll('#sheets .overlay')].pop();
+    function refresh(g, changed) {
+      const top = topSheet();
+      if (top?.dataset.group === g.id) {
+        if (changed) {
+          const y = $('.sheet', top).scrollTop;
+          reopen(g.id);
+          $('.sheet', topSheet()).scrollTop = y;
+        } else {
+          const line = $('.sync-status', top);
+          if (line) { line.textContent = statusText(g); line.classList.toggle('late', !!status[g.id]?.error); }
+        }
+      } else if (changed && !top) render();
+    }
+
+    async function syncGroup(g) {
+      if (!g?.remote) return;
+      if (running.has(g.id)) return again.add(g.id);
+      running.add(g.id);
+      let changed = false;
+      try {
+        const merged = await S.sync(g);
+        if (find(g.id) === g) {
+          // تغییرهایی که در حین ارسال ثبت شده‌اند هم نگه داشته می‌شوند
+          const next = X.mergeGroup(g, merged);
+          changed = X.canon(next) !== X.canon(g);
+          if (changed) { Object.assign(g, next); save(); }
+          status[g.id] = { at: new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }) };
+        }
+      } catch (err) {
+        status[g.id] = { error: err.message };
+      }
+      running.delete(g.id);
+      if (find(g.id) === g) refresh(g, changed);
+      if (again.delete(g.id)) syncGroup(g);
+    }
+    // چند تغییر پشت سر هم با یک بار ارسال می‌شوند
+    function later(g) {
+      clearTimeout(timers[g.id]);
+      timers[g.id] = setTimeout(() => syncGroup(g), 1200);
+    }
+    const syncAll = () => state.groups.forEach(syncGroup);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncAll(); });
+    setInterval(() => { if (!document.hidden) syncGroup(find(topSheet()?.dataset.group)); }, 30000);
+    setTimeout(syncAll, 500);
+
+    function syncOn(id) {
+      const g = find(id);
+      g.remote = { ...state.settings.sync, key: S.newKey() };
+      save();
+      reopen(g.id);
+      syncGroup(g);
+    }
+
+    function openSyncSetup(groupId) {
+      const cfg = state.settings.sync;
+      const el = openSheet('همگام‌سازی دنگ', `<p class="note">دنگ‌ها رمز می‌شوند و در یک مخزن <b>خصوصی</b> گیت‌هاب تو ذخیره می‌شوند. دوستانی که فقط دعوت می‌شوند به این تنظیم نیاز ندارند.</p>
+        <div class="panel">
+          <div class="step"><em>${fa(1)}</em><div>در گیت‌هاب یک مخزن تازه <b dir="ltr">Private</b> بساز، مثلاً <b dir="ltr">sabokbar-data</b></div></div>
+          <div class="step"><em>${fa(2)}</em><div><b dir="ltr">Settings → Developer settings → Fine-grained tokens</b> و بعد <b dir="ltr">Generate new token</b></div></div>
+          <div class="step"><em>${fa(3)}</em><div><b dir="ltr">Only select repositories</b> و فقط همان مخزن. در <b dir="ltr">Repository permissions</b> گزینه <b dir="ltr">Contents</b> را روی <b dir="ltr">Read and write</b> بگذار.</div></div>
+          <div class="step"><em>${fa(4)}</em><div>توکن را کپی کن و اینجا بچسبان.</div></div></div>
+        <form novalidate>
+          ${textField('repo', 'مخزن', cfg?.repo || '', 'dir="ltr" placeholder="username/sabokbar-data" autocapitalize="off" spellcheck="false"')}
+          ${textField('token', 'توکن', '', `type="password" dir="ltr" placeholder="${cfg ? 'ذخیره شده؛ برای تغییر توکن تازه بچسبان' : 'github_pat_…'}"`)}
+          <button type="submit" class="btn primary block-btn">بررسی و ذخیره</button>
+          ${cfg ? '<button type="button" class="btn danger block-btn" data-off>قطع همگام‌سازی در این گوشی</button>' : ''}</form>`);
+      const form = $('form', el);
+      $('[data-off]', form)?.addEventListener('click', () => ask('همگام‌سازی همه گروه‌ها در این گوشی خاموش و توکن پاک شود؟', 'قطع کن', () => {
+        state.settings.sync = null;
+        state.groups.forEach(g => { g.remote = null; });
+        save(); closeAll(); render();
+      }));
+      form.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const repo = S.repoName(val(form, 'repo'));
+        const token = val(form, 'token') || cfg?.token;
+        if (!repo) return toast('مخزن را به شکل username/repo بنویس');
+        if (!token) return toast('توکن را بچسبان');
+        const button = $('[type=submit]', form);
+        button.disabled = true;
+        try { await S.checkRepo({ repo, token }); }
+        catch (err) { button.disabled = false; return toast(err.message); }
+        state.settings.sync = { repo, token };
+        // توکن تازه به گروه‌های همین مخزن هم داده می‌شود
+        state.groups.forEach(g => { if (g.remote?.repo === repo) g.remote = { ...g.remote, token }; });
+        save();
+        toast('متصل شد');
+        if (groupId) syncOn(groupId);
+        else { closeAll(); render(); syncAll(); }
+      });
+    }
+
+    function openInvite(id) {
+      const g = find(id);
+      const el = openSheet('دعوت دوستان', `<p class="note"><b>این کد را فقط برای اعضای مطمئن بفرست.</b> توکن مخزن داخل آن است و هر کس آن را داشته باشد می‌تواند داده‌های مخزن دنگ را بخواند، تغییر دهد یا پاک کند.</p>
+        <p class="note">دوستت سبک‌بار را نصب می‌کند، کل پیام را کپی می‌کند و در «دریافت دنگ» می‌چسباند.</p>
+        <button class="btn primary block-btn" data-a="send">ارسال کد دعوت</button>`);
+      $('[data-a=send]', el).addEventListener('click', async () => {
+        await syncGroup(g);
+        if (status[g.id]?.error) return toast(status[g.id].error);
+        const text = `دعوت به دنگ «${g.title}» در سبک‌بار\nhttps://aalihosseiny.github.io/sabokbar/\nاین پیام را کپی کن و در «دریافت دنگ» بچسبان:\n${S.invite(g)}`;
+        try {
+          if (navigator.share) await navigator.share({ text });
+          else { await navigator.clipboard.writeText(text); toast('کپی شد'); }
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+          try { await navigator.clipboard.writeText(text); toast('کپی شد'); }
+          catch (e) { toast('دوباره دکمه را بزن'); }
+        }
       });
     }
 
@@ -287,7 +425,11 @@
         groupDelete: b => remove(b.dataset.id),
         groupMe: b => { const g = find(b.dataset.id); g.me = b.dataset.v; save(); reopen(g.id); },
         expense: b => openExpense(b.dataset.id, b.dataset.e),
-        settle
+        settle,
+        syncSetup: b => openSyncSetup(b.dataset.id),
+        syncOn: b => syncOn(b.dataset.id),
+        syncNow: b => syncGroup(find(b.dataset.id)),
+        syncInvite: b => openInvite(b.dataset.id)
       }
     };
   };

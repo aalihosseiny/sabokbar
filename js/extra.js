@@ -64,14 +64,18 @@
           paidBy: e.paidBy, among, custom, date: isDate(e.date) ? e.date : null, deleted: !!e.deleted, updatedAt: int(e.updatedAt)
         };
       }).filter(Boolean);
-      return members.length ? { id: g.id, title: str(g.title), members, expenses, me: ids.has(g.me) ? g.me : null, updatedAt: int(g.updatedAt) } : null;
+      const r = g.remote;
+      const remote = r && /^[\w-]+\/[\w.-]+$/.test(r.repo) && /^[\w-]{8,255}$/.test(r.token) && /^[A-Za-z0-9+/]{43}=$/.test(r.key)
+        ? { repo: r.repo, token: r.token, key: r.key } : null;
+      const removed = (Array.isArray(g.removed) ? g.removed : []).filter(safeId);
+      return members.length ? { id: g.id, title: str(g.title), members, expenses, removed, me: ids.has(g.me) ? g.me : null, metaAt: int(g.metaAt), updatedAt: int(g.updatedAt), remote } : null;
     }).filter(Boolean);
   }
 
   // ---------- جابه‌جایی گروه بین دو گوشی (بدون سرور) ----------
   const PREFIX = 'SBK1:';
   function encodeGroup(g) {
-    const bytes = new TextEncoder().encode(JSON.stringify({ ...g, me: null }));
+    const bytes = new TextEncoder().encode(JSON.stringify({ ...g, me: null, remote: undefined }));
     let bin = '';
     for (const b of bytes) bin += String.fromCharCode(b);
     return PREFIX + btoa(bin);
@@ -81,20 +85,34 @@
     const m = String(text).match(/SBK1:([A-Za-z0-9+/=]+)/);
     if (!m) throw new Error('کد دنگ پیدا نشد');
     const bytes = Uint8Array.from(atob(m[1]), c => c.charCodeAt(0));
-    const [g] = normalizeGroups([JSON.parse(new TextDecoder().decode(bytes))]);
+    const [g] = normalizeGroups([{ ...JSON.parse(new TextDecoder().decode(bytes)), remote: null }]);
     if (!g) throw new Error('کد دنگ ناقص است');
     return g;
   }
 
   // اجتماع اعضا و خرج‌ها؛ برای هر خرج نسخه تازه‌تر (حتی حذف‌شده) می‌ماند
   function mergeGroup(mine, theirs) {
-    const members = new Map([...theirs.members, ...mine.members].map(m => [m.id, m]));
+    // نام گروه و اعضا از نسخه‌ای که آخرین بار ویرایش شده
+    const [older, newer] = (theirs.metaAt || 0) > (mine.metaAt || 0) ? [mine, theirs] : [theirs, mine];
     const expenses = new Map(mine.expenses.map(e => [e.id, e]));
     for (const e of theirs.expenses) if (!expenses.has(e.id) || e.updatedAt > expenses.get(e.id).updatedAt) expenses.set(e.id, e);
+    const list = [...expenses.values()];
+    const removed = [...new Set([...(mine.removed || []), ...(theirs.removed || [])])];
+    const used = new Set(list.flatMap(e => [e.paidBy, ...e.among]));
+    const members = [...new Map([...older.members, ...newer.members].map(m => [m.id, m])).values()]
+      .filter(m => used.has(m.id) || !removed.includes(m.id));
     return {
-      id: mine.id, title: theirs.updatedAt > mine.updatedAt ? theirs.title : mine.title, me: mine.me,
-      members: [...members.values()], expenses: [...expenses.values()], updatedAt: Math.max(mine.updatedAt, theirs.updatedAt)
+      id: mine.id, title: newer.title, me: mine.me, remote: mine.remote || null, members, expenses: list, removed,
+      metaAt: newer.metaAt || 0, updatedAt: Math.max(mine.updatedAt, theirs.updatedAt)
     };
+  }
+
+  // شکل یکتای داده مشترک گروه، برای تشخیص تغییر
+  function canon(g) {
+    const [c] = normalizeGroups([g]);
+    const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    return JSON.stringify([c.title, c.metaAt, c.updatedAt, c.members.sort(byId), c.removed.sort(),
+      c.expenses.sort(byId).map(e => ({ ...e, custom: e.custom && Object.entries(e.custom).sort(), among: e.custom ? [...e.among].sort() : e.among }))]);
   }
 
   // ---------- ثبت سریع با جمله ----------
@@ -174,7 +192,7 @@
     };
   }
 
-  const api = { shares, live, spent, balances, settlements, normalizeGroups, encodeGroup, decodeGroup, mergeGroup, parseSentence };
+  const api = { shares, live, spent, balances, settlements, normalizeGroups, encodeGroup, decodeGroup, mergeGroup, canon, parseSentence };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Extra = api;
 })(this);

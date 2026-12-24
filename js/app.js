@@ -40,7 +40,7 @@
   const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
   // ---------- داده ----------
-  const defaults = () => ({ theme: 'light', hide: false, income: 0, pin: null, salt: '', lastBackup: null, exported: {}, myName: '' });
+  const defaults = () => ({ theme: 'light', hide: false, income: 0, pin: null, salt: '', lastBackup: null, exported: {}, myName: '', sync: null });
   let state = { debts: [], groups: [], settings: defaults() };
   try {
     const raw = localStorage.getItem(KEY);
@@ -675,7 +675,7 @@
   }
 
   async function backup() {
-    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, groups: state.groups }, null, 1);
+    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, groups: state.groups.map(g => ({ ...g, remote: undefined })) }, null, 1);
     if (await sendFile(`sabokbar-backup-${today()}.json`, data, 'application/json')) {
       state.settings.lastBackup = today(); save(); render();
     }
@@ -688,7 +688,10 @@
       if (o.app !== 'hesabyar') throw new Error('این فایل پشتیبان سبک‌بار نیست');
       const debts = C.normalize(o.debts);
       ask(`${fa(debts.length)} مورد بازیابی شود و جای ${fa(state.debts.length)} مورد فعلی را بگیرد؟`, 'بازیابی', () => {
-        state.debts = debts; state.groups = X.normalizeGroups(o.groups); save(); closeAll(); render(true); toast('بازیابی شد');
+        state.debts = debts;
+        // توکن در فایل پشتیبان نیست؛ اتصال گروه‌های همین گوشی می‌ماند
+        state.groups = X.normalizeGroups(o.groups).map(g => ({ ...g, remote: state.groups.find(x => x.id === g.id)?.remote || null }));
+        save(); closeAll(); render(true); toast('بازیابی شد');
       });
     } catch (e) { toast('فایل خوانده نشد'); }
   }
