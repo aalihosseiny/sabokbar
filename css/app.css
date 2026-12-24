@@ -135,6 +135,8 @@ h2 button { font-size: 12.5px; font-weight: 500; min-height: 34px; padding: 0 14
 .chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 12px; scrollbar-width: none; }
 .chip { padding: 6px 16px; min-height: 40px; border-radius: 99px; border: 1.5px solid var(--line); white-space: nowrap; font-size: 13px; transition: transform .2s; }
 .chip.on { background: var(--block); color: #fff; border-color: var(--block); font-weight: 600; }
+.names { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding: 0; overflow: visible; }
+.names .chip { min-height: 36px; background: var(--paper); }
 .search { width: 100%; padding: 13px 20px; margin-bottom: 10px; border-radius: 99px; background: var(--paper); border: 0; font-size: 16px; }
 .cards { display: flex; flex-direction: column; gap: 10px; }
 

@@ -211,8 +211,8 @@
   }
 
   // ---------- دفتر اشخاص ----------
-  // نام‌ها با وجود تفاوت ی/ک عربی و فاصله‌ها یک نفر حساب می‌شوند
-  const personKey = s => String(s || '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\s\u200c]+/g, ' ').trim();
+  // نام‌ها با وجود تفاوت ی/ک عربی، آ/ا، فاصله و نیم‌فاصله یک نفر حساب می‌شوند
+  const personKey = s => String(s || '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[آأإ]/g, 'ا').replace(/[\s\u200c]+/g, '');
 
   function people(debts) {
     const map = new Map();

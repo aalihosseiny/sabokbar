@@ -133,7 +133,6 @@
     const open = C.openItems(state.debts);
     const soon = open.filter(x => x.it.due && x.it.due >= today() && C.diffDays(x.it.due, today()) <= 2);
     const upcoming = open.filter(x => x.it.due && x.it.due >= today()).slice(0, 5);
-    const pending = C.pendingReminders(state.debts, today(), state.settings.exported).length;
     const needBackup = !state.settings.lastBackup || C.diffDays(today(), state.settings.lastBackup) > 30;
     return `<div class="total"><div class="label">مانده پرداخت ${C.MONTHS[t.jm - 1]}</div>
         <div class="big">${M(s.monthTotal - s.monthPaid)}<small>تومان</small><span class="delta ok">${fa(pct)}٪ پرداخت شد</span></div></div>
@@ -145,7 +144,6 @@
       <div>${installBanner()}
       ${s.overdue.length ? `<button class="banner danger" data-act="overdue">${icon('alert')}<div><b>${fa(s.overdue.length)} پرداخت معوق</b><small>جمعاً ${M(s.overdueTotal)} تومان</small></div>${icon('next')}</button>` : ''}
       ${soon.length ? `<button class="banner" data-act="item" data-id="${soon[0].d.id}" data-item="${soon[0].it.id}">${icon('alert')}<div><b>${esc(soon[0].d.title)}</b><small>${rel(soon[0].it.due)[0]}${soon.length > 1 ? ` و ${fa(soon.length - 1)} مورد دیگر` : ''}</small></div>${icon('next')}</button>` : ''}
-      ${pending ? `<button class="banner" data-act="ics">${icon('bell')}<div><b>${fa(pending)} سررسید بدون یادآور</b><small>برای اعلان گرفتن، یادآورش را بساز</small></div>${icon('next')}</button>` : ''}
       </div>
       ${chartCard(s)}
       <div><h2>سررسیدهای پیش رو <button data-act="tab" data-tab="calendar">تقویم</button></h2>
@@ -183,7 +181,7 @@
     const list = C.people(state.debts).filter(p => !q || p.key.includes(q));
     if (!list.length) return empty('کسی پیدا نشد', 'هنگام ثبت، «طرف حساب» را وارد کن تا اینجا دیده شود.');
     return list.map(p => `<button class="person" data-act="person" data-key="${esc(p.key)}">
-      <span class="avatar">${esc([...p.key][0])}</span>
+      <span class="avatar">${esc([...p.name.trim()][0])}</span>
       <span class="mid"><b>${esc(p.name)}</b><small>${fa(p.debts.length)} مورد</small></span>
       <span class="end"><b class="${p.net > 0 ? 'ok' : p.net < 0 ? 'late' : ''}">${M(Math.abs(p.net))}</b><small>${p.net > 0 ? 'طلبکاری' : p.net < 0 ? 'بدهکاری' : 'بی‌حساب'}</small></span></button>`).join('');
   }
@@ -316,6 +314,19 @@
     if (w) w.textContent = n ? C.toWords(n) + ' تومان' : '';
   }
 
+  // نام‌های قبلی که با متن تایپ‌شده می‌خوانند
+  function nameChips(typed) {
+    const q = C.personKey(typed);
+    const list = C.people(state.debts).filter(p => !q || (p.key.includes(q) && p.name !== typed)).slice(0, 12);
+    return list.map(p => `<button type="button" class="chip" data-act="name" data-v="${esc(p.name)}">${esc(p.name)}</button>`).join('');
+  }
+  // اگر همین شخص قبلاً ثبت شده، همان املای قبلی استفاده می‌شود
+  function knownName(typed, exceptId) {
+    const name = typed.trim();
+    const found = C.people(state.debts.filter(d => d.id !== exceptId)).find(p => p.key === C.personKey(name));
+    return found ? found.name : name;
+  }
+
   // ---------- فرم ثبت و ویرایش ----------
   function openForm(debt, date, preset, party) {
     const d = debt || { type: preset ? 'personal' : 'loan', dir: preset || 'pay', party, remindDays: 2 };
@@ -323,8 +334,8 @@
       ${debt ? '' : `<div class="types">${Object.entries(C.TYPES).map(([k, v]) => `<button type="button" class="${k === d.type ? 'on' : ''}" style="--c:${v.color}" data-act="type" data-v="${k}">${icon(v.icon)}${v.label}</button>`).join('')}</div>
       <div class="field" data-show="cheque personal"><div class="seg">${[['pay', 'من باید بدهم'], ['receive', 'من باید بگیرم']].map(([v, l]) => `<button type="button" class="${d.dir === v ? 'on' : ''}" data-act="dir" data-v="${v}">${l}</button>`).join('')}</div></div>`}
       ${textField('title', 'عنوان', d.title, 'placeholder="مثلاً وام مسکن"')}
-      ${textField('party', 'طرف حساب (اختیاری)', d.party, 'list="names"')}
-      <datalist id="names">${C.people(state.debts).map(p => `<option value="${esc(p.name)}"></option>`).join('')}</datalist>
+      ${textField('party', 'طرف حساب (اختیاری)', d.party)}
+      <div class="names">${nameChips(d.party)}</div>
       ${debt ? '' : `${moneyField('amount', 'مبلغ', 0)}
       <div class="grid2">${dateField('first', 'تاریخ', date || today())}
         <div data-show="loan bill">${selectField('every', 'هر چند وقت', [[1, 'ماهانه'], [2, 'دو ماه'], [3, 'سه ماه'], [6, 'شش ماه'], [12, 'سالانه']], 1)}</div></div>
@@ -351,8 +362,9 @@
   function submitForm(form) {
     const existing = findDebt(form.dataset.id);
     const type = existing ? existing.type : form.dataset.type;
-    const title = val(form, 'title') || val(form, 'party') || C.TYPES[type].label;
-    const meta = { title, party: val(form, 'party'), note: val(form, 'note'), bank: val(form, 'bank'), chequeNo: val(form, 'chequeNo'), sayad: val(form, 'sayad'), remindDays: Number(val(form, 'remindDays')) };
+    const party = knownName(val(form, 'party'), existing?.id);
+    const title = val(form, 'title') || party || C.TYPES[type].label;
+    const meta = { title, party, note: val(form, 'note'), bank: val(form, 'bank'), chequeNo: val(form, 'chequeNo'), sayad: val(form, 'sayad'), remindDays: Number(val(form, 'remindDays')) };
     if (existing) {
       Object.assign(existing, meta);
       save(); closeAll(); render(); toast('تغییرات ذخیره شد');
@@ -407,7 +419,35 @@
       <div class="kv"><span>من باید بدهم</span><span>${M(p.owe)} تومان</span></div>
       <div class="kv"><span>من باید بگیرم</span><span>${M(p.owed)} تومان</span></div>
       ${p.net > 0 ? `<button class="btn primary block-btn" data-act="nudge" data-key="${esc(p.key)}">${icon('bell')}ارسال پیام یادآوری</button>` : ''}
-      <h2>سابقه حساب</h2><div class="cards">${p.debts.map(debtCard).join('')}</div>`);
+      <h2>سابقه حساب</h2><div class="cards">${p.debts.map(debtCard).join('')}</div>
+      <button class="btn block-btn" data-act="rename" data-key="${esc(p.key)}">اصلاح نام یا یکی کردن با شخص دیگر</button>`);
+  }
+
+  function openRename(key) {
+    const p = C.people(state.debts).find(x => x.key === key);
+    if (!p) return;
+    const others = C.people(state.debts).filter(x => x.key !== key);
+    const el = openSheet('اصلاح نام', `<form novalidate>${textField('newName', 'نام درست', p.name)}
+      ${others.length ? `<p class="note">برای یکی کردن، روی نام شخص دیگر بزن:</p><div class="chips names">${others.map(x => `<button type="button" class="chip" data-v="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+      <button type="submit" class="btn primary block-btn">ذخیره</button></form>`);
+    const form = $('form', el);
+    form.addEventListener('click', e => {
+      const v = e.target.closest('[data-v]')?.dataset.v;
+      if (v) $('[name=newName]', form).value = v;
+    });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const typed = val(form, 'newName');
+      if (!typed) return toast('نام را وارد کن');
+      const target = others.find(x => x.key === C.personKey(typed));
+      const name = target ? target.name : typed;
+      const apply = () => {
+        p.debts.forEach(d => { d.party = name; });
+        save(); closeAll(); render(); toast('ذخیره شد');
+      };
+      if (target) ask(`حساب «${p.name}» با «${target.name}» یکی شود؟ جدا کردن دوباره باید مورد به مورد انجام شود.`, 'یکی کن', apply);
+      else apply();
+    });
   }
 
   // متن در پنجره اشتراک‌گذاری باز می‌شود و ارسال با خود کاربر است
@@ -766,6 +806,11 @@
   const actions = {
     tab: b => go(b.dataset.tab),
     add: b => openForm(null, b.dataset.date, b.dataset.preset, b.dataset.party),
+    name: b => {
+      const f = b.closest('form');
+      $('[name=party]', f).value = b.dataset.v;
+      $('.names', f).innerHTML = nameChips(b.dataset.v);
+    },
     mode: b => { listMode = b.dataset.v; query = ''; render(true); },
     person: b => openPerson(b.dataset.key),
     close: closeSheet,
@@ -824,6 +869,7 @@
       $$('button', b.parentElement).forEach(x => x.classList.toggle('on', x === b));
     },
     nudge: b => nudge(b.dataset.key),
+    rename: b => openRename(b.dataset.key),
     ics: () => openReminders(),
     backup,
     restore: () => { const f = $('#file'); f.value = ''; f.click(); },
@@ -850,6 +896,7 @@
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.classList.contains('money')) setMoney(t, C.parseAmount(t.value));
+    else if (t.name === 'party') $('.names', t.closest('form')).innerHTML = nameChips(t.value);
     else if (t.id === 'search') { query = t.value; $('#cards').innerHTML = listBody(); }
   });
 
