@@ -89,6 +89,8 @@
     return other ? { dir: 'out', value: other } : null;
   }
 
+  // الگوی اکشن Match Text در میانبر؛ با PATTERN در tools/build_shortcut.py یکی باشد
+  const PATTERN = '[^=]*(?:مانده|موجودی)[^=0-9۰-۹\\n]{0,20}[0-9۰-۹][^=]*';
   const BANKS = ['بلو', 'ملی', 'ملت', 'صادرات', 'تجارت', 'سپه', 'پاسارگاد', 'سامان', 'پارسیان', 'کشاورزی', 'مسکن', 'رفاه', 'رسالت', 'مهر', 'آینده', 'شهر', 'سینا', 'اقتصاد نوین', 'پست'];
 
   // پیامک بانکی خط «مانده» و ساعت دارد؛ کد تأیید، تبلیغ و پیام‌های دیگر رد می‌شوند
@@ -152,7 +154,7 @@
     return { items, out: sum('out'), in: sum('in') };
   }
 
-  const api = { CATS, ICONS, fits, normalizeCats, setCustom, parseSms, normalizeExpenses, monthSummary };
+  const api = { PATTERN, CATS, ICONS, fits, normalizeCats, setCustom, parseSms, normalizeExpenses, monthSummary };
   if (typeof module !== 'undefined') { module.exports = api; return; }
   root.Expense = api;
 
@@ -289,14 +291,14 @@
 
     function guide() {
       const step = (n, html) => `<div class="step"><em>${fa(n)}</em><div>${html}</div></div>`;
-      openSheet('گرفتن پیامک‌های بانک', `<p class="note">یک بار میانبر را در برنامه <b>Shortcuts</b> بساز (iOS 26 یا بالاتر).</p><div class="panel">
-        ${step(1, `اسم میانبر دقیقاً <b dir="ltr">${SHORTCUT}</b> باشد.`)}
-        ${step(2, '<b dir="ltr">Find Message</b> با یک فیلتر <b dir="ltr">Body contains</b>: «مانده». جدیدترین اول و <b dir="ltr">Limit</b> روی ۵۰.')}
-        ${step(3, '<b dir="ltr">Combine Text</b> روی <b dir="ltr">Body</b> نتیجه، با جداکننده <b dir="ltr">Custom</b>: <b dir="ltr">=====</b>')}
-        ${step(4, 'مراحل ۲ و ۳ را دوباره بساز، این بار با «موجودی».')}
-        ${step(5, 'اکشن <b dir="ltr">Text</b>: نتیجه اول، یک خط <b dir="ltr">=====</b>، نتیجه دوم.')}
-        ${step(6, '<b dir="ltr">Copy to Clipboard</b> با ورودی همان <b dir="ltr">Text</b>')}</div>
-        <p class="note">هر بار «همگام‌سازی» را بزن و بعد از اجرای میانبر به سبک‌بار برگرد. پیامک تکراری دوباره ثبت نمی‌شود و متن پیامک‌ها نگه داشته نمی‌شود.</p>
+      openSheet('گرفتن پیامک‌های بانک', `<p class="note">یک بار این پنج اکشن را در برنامه <b>Shortcuts</b> بساز (iOS 26 یا بالاتر). اسم میانبر دقیقاً <b dir="ltr">${SHORTCUT}</b> باشد و فقط یکی با این اسم داشته باشی.</p><div class="panel">
+        ${step(1, '<b dir="ltr">Find Message</b> بدون فیلتر. <b dir="ltr">Sort by: Date</b>، <b dir="ltr">Latest First</b>، <b dir="ltr">Limit: 300</b>')}
+        ${step(2, '<b dir="ltr">Combine Text</b> روی <b dir="ltr">Body</b> پیام‌ها، با جداکننده <b dir="ltr">Custom</b>: <b dir="ltr">=====</b>')}
+        ${step(3, '<b dir="ltr">Match Text</b>: الگو را از دکمه زیر کپی کن و در <b dir="ltr">Pattern</b> بچسبان. ورودی‌اش <b dir="ltr">Combined Text</b> باشد.')}
+        ${step(4, '<b dir="ltr">Combine Text</b> روی <b dir="ltr">Matches</b>، باز با جداکننده <b dir="ltr">=====</b>')}
+        ${step(5, '<b dir="ltr">Copy to Clipboard</b> با ورودی <b dir="ltr">Combined Text</b> مرحله ۴')}</div>
+        <button class="btn primary block-btn" data-act="exPattern">${icon('list')}کپی الگو</button>
+        <p class="note">الگو فقط پیامک‌های دارای «مانده» یا «موجودی» را نگه می‌دارد. هر بار «همگام‌سازی» را بزن و بعد به سبک‌بار برگرد. متن پیامک‌ها در اپ نگه داشته نمی‌شود.</p>
         <button class="btn block-btn" data-act="exPaste">وارد کردن دستی متن</button>`);
     }
 
@@ -439,6 +441,9 @@
         exCats: manageCats,
         exPaste: () => { closeAll(); openPaste(); },
         exGuide: guide,
+        exPattern: async () => {
+          try { await navigator.clipboard.writeText(PATTERN); toast('الگو کپی شد'); } catch (e) { toast('کپی نشد'); }
+        },
         exSort: () => sorter(),
         exItem: b => sorter(b.dataset.id),
         exAddOut: () => { closeAll(); add('out'); },
