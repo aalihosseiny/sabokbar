@@ -1,7 +1,7 @@
 /* رابط کاربری سبک‌بار */
 (function () {
   'use strict';
-  const C = window.Core;
+  const C = window.Core, X = window.Extra;
   const KEY = 'hesabyar.v1';
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -40,13 +40,13 @@
   const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
   // ---------- داده ----------
-  const defaults = () => ({ theme: 'light', hide: false, income: 0, pin: null, salt: '', lastBackup: null, exported: {} });
-  let state = { debts: [], settings: defaults() };
+  const defaults = () => ({ theme: 'light', hide: false, income: 0, pin: null, salt: '', lastBackup: null, exported: {}, myName: '' });
+  let state = { debts: [], groups: [], settings: defaults() };
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const o = JSON.parse(raw);
-      state = { debts: C.normalize(o.debts), settings: { ...defaults(), ...o.settings } };
+      state = { debts: C.normalize(o.debts), groups: X.normalizeGroups(o.groups), settings: { ...defaults(), ...o.settings } };
     }
   } catch (e) {
     // داده خراب را نگه می‌داریم تا از دست نرود
@@ -126,8 +126,10 @@
       <div class="key"><span><i></i>مانده</span><span><i></i>کل ماه</span></div></div>`;
   }
 
+  const quickForm = `<form id="quick" class="quickadd" autocomplete="off"><input name="q" enterkeyhint="go" placeholder="بنویس: ۵ میلیون به علی بدهکارم تا ۱۵ بهمن" aria-label="ثبت سریع با یک جمله"><button type="submit" aria-label="ثبت">${icon('plus')}</button></form>`;
+
   function viewHome() {
-    if (!state.debts.length) return installBanner() + empty('هنوز چیزی ثبت نشده', 'قسط، چک، بدهی یا طلبت را اضافه کن تا سررسیدها یادت نرود.', true);
+    if (!state.debts.length) return quickForm + installBanner() + empty('هنوز چیزی ثبت نشده', 'قسط، چک، بدهی یا طلبت را اضافه کن تا سررسیدها یادت نرود.', true);
     const s = C.stats(state.debts, today()), t = C.iso2j(today());
     const pct = s.monthTotal ? Math.round(s.monthPaid / s.monthTotal * 100) : 0;
     const open = C.openItems(state.debts);
@@ -141,6 +143,7 @@
         <span class="link">${icon('link')}</span>
         <button class="pillbtn solid" data-act="add" data-preset="receive"><i>${icon('down')}</i>ثبت طلب</button>
       </div>
+      ${quickForm}
       <div>${installBanner()}
       ${s.overdue.length ? `<button class="banner danger" data-act="overdue">${icon('alert')}<div><b>${fa(s.overdue.length)} پرداخت معوق</b><small>جمعاً ${M(s.overdueTotal)} تومان</small></div>${icon('next')}</button>` : ''}
       ${soon.length ? `<button class="banner" data-act="item" data-id="${soon[0].d.id}" data-item="${soon[0].it.id}">${icon('alert')}<div><b>${esc(soon[0].d.title)}</b><small>${rel(soon[0].it.due)[0]}${soon.length > 1 ? ` و ${fa(soon.length - 1)} مورد دیگر` : ''}</small></div>${icon('next')}</button>` : ''}
@@ -189,7 +192,8 @@
   const listBody = () => (listMode === 'people' ? peopleCards() : listCards());
 
   function viewList() {
-    const modes = `<div class="seg modes">${[['items', 'موارد'], ['people', 'اشخاص']].map(([v, l]) => `<button class="${listMode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div>`;
+    const modes = `<div class="seg modes">${[['items', 'موارد'], ['people', 'اشخاص'], ['dong', 'دنگ']].map(([v, l]) => `<button class="${listMode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div>`;
+    if (listMode === 'dong') return `${modes}<div class="cards">${dong.cards()}</div>`;
     if (listMode === 'people') {
       return `${modes}<input class="search" id="search" placeholder="جستجوی نام…" value="${esc(query)}" aria-label="جستجوی نام">
       <div class="cards" id="cards">${peopleCards()}</div>`;
@@ -328,16 +332,16 @@
   }
 
   // ---------- فرم ثبت و ویرایش ----------
-  function openForm(debt, date, preset, party) {
-    const d = debt || { type: preset ? 'personal' : 'loan', dir: preset || 'pay', party, remindDays: 2 };
+  function openForm(debt, date, preset, party, guess) {
+    const d = debt || { type: guess?.type || (preset ? 'personal' : 'loan'), dir: preset || 'pay', party, remindDays: 2 };
     const el = openSheet(debt ? 'ویرایش' : 'ثبت جدید', `<form novalidate data-type="${d.type}" data-dir="${d.dir}" data-id="${debt ? debt.id : ''}">
       ${debt ? '' : `<div class="types">${Object.entries(C.TYPES).map(([k, v]) => `<button type="button" class="${k === d.type ? 'on' : ''}" style="--c:${v.color}" data-act="type" data-v="${k}">${icon(v.icon)}${v.label}</button>`).join('')}</div>
       <div class="field" data-show="cheque personal"><div class="seg">${[['pay', 'من باید بدهم'], ['receive', 'من باید بگیرم']].map(([v, l]) => `<button type="button" class="${d.dir === v ? 'on' : ''}" data-act="dir" data-v="${v}">${l}</button>`).join('')}</div></div>`}
       ${textField('title', 'عنوان', d.title, 'placeholder="مثلاً وام مسکن"')}
       ${textField('party', 'طرف حساب (اختیاری)', d.party)}
       <div class="names">${nameChips(d.party)}</div>
-      ${debt ? '' : `${moneyField('amount', 'مبلغ', 0)}
-      <div class="grid2">${dateField('first', 'تاریخ', date || today())}
+      ${debt ? '' : `${moneyField('amount', 'مبلغ', guess?.amount || 0)}
+      <div class="grid2">${dateField('first', 'تاریخ', date ?? today())}
         <div data-show="loan bill">${selectField('every', 'هر چند وقت', [[1, 'ماهانه'], [2, 'دو ماه'], [3, 'سه ماه'], [6, 'شش ماه'], [12, 'سالانه']], 1)}</div></div>
       <div class="grid2" data-show="loan bill">${textField('count', 'تعداد', '۱۲', 'inputmode="numeric"')}
         <div data-show="loan">${textField('paid', 'چند قسط قبلاً دادی؟', '', 'inputmode="numeric" placeholder="۰"')}</div></div>`}
@@ -419,6 +423,7 @@
       <div class="kv"><span>من باید بدهم</span><span>${M(p.owe)} تومان</span></div>
       <div class="kv"><span>من باید بگیرم</span><span>${M(p.owed)} تومان</span></div>
       ${p.net > 0 ? `<button class="btn primary block-btn" data-act="nudge" data-key="${esc(p.key)}">${icon('bell')}ارسال پیام یادآوری</button>` : ''}
+      <button class="btn block-btn" data-act="statement" data-key="${esc(p.key)}">${icon('down')}صورت‌حساب تصویری</button>
       <h2>سابقه حساب</h2><div class="cards">${p.debts.map(debtCard).join('')}</div>
       <button class="btn block-btn" data-act="rename" data-key="${esc(p.key)}">اصلاح نام یا یکی کردن با شخص دیگر</button>`);
   }
@@ -670,7 +675,7 @@
   }
 
   async function backup() {
-    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts }, null, 1);
+    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, groups: state.groups }, null, 1);
     if (await sendFile(`sabokbar-backup-${today()}.json`, data, 'application/json')) {
       state.settings.lastBackup = today(); save(); render();
     }
@@ -683,7 +688,7 @@
       if (o.app !== 'hesabyar') throw new Error('این فایل پشتیبان سبک‌بار نیست');
       const debts = C.normalize(o.debts);
       ask(`${fa(debts.length)} مورد بازیابی شود و جای ${fa(state.debts.length)} مورد فعلی را بگیرد؟`, 'بازیابی', () => {
-        state.debts = debts; save(); closeAll(); render(true); toast('بازیابی شد');
+        state.debts = debts; state.groups = X.normalizeGroups(o.groups); save(); closeAll(); render(true); toast('بازیابی شد');
       });
     } catch (e) { toast('فایل خوانده نشد'); }
   }
@@ -802,6 +807,17 @@
     document.body.classList.toggle('hide-money', s.hide);
   }
 
+  // ---------- ثبت سریع ----------
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'quick') return;
+    e.preventDefault();
+    const text = val(e.target, 'q');
+    if (!text) return toast('یک جمله بنویس');
+    const r = X.parseSentence(text, today(), C.people(state.debts).map(p => p.name));
+    if (!r.amount) toast('مبلغ را نفهمیدم؛ خودت واردش کن');
+    openForm(null, r.date ?? (r.type === 'personal' ? '' : undefined), r.dir, r.party, r);
+  });
+
   // ---------- رویدادها ----------
   const actions = {
     tab: b => go(b.dataset.tab),
@@ -869,6 +885,7 @@
       $$('button', b.parentElement).forEach(x => x.classList.toggle('on', x === b));
     },
     nudge: b => nudge(b.dataset.key),
+    statement: b => dong.personImage(C.people(state.debts).find(x => x.key === b.dataset.key)),
     rename: b => openRename(b.dataset.key),
     ics: () => openReminders(),
     backup,
@@ -881,10 +898,16 @@
       toast(r === 'granted' ? 'نشان آیکن فعال شد' : 'اجازه اعلان داده نشد');
     },
     wipe: () => ask('همه بدهی‌ها و طلب‌ها برای همیشه پاک می‌شوند و قابل بازگشت نیستند.', 'پاک کن', () => {
-      state.debts = []; save(); closeAll(); render(true); toast('پاک شد');
+      state.debts = []; state.groups = []; save(); closeAll(); render(true); toast('پاک شد');
     }),
     demo
   };
+
+  const dong = window.DongUI({
+    $, $$, esc, fa, M, icon, state, save, render, toast, openSheet, closeSheet, closeAll, ask,
+    moneyField, textField, dateField, val, setMoney, dateText, today, sendFile, confetti
+  });
+  Object.assign(actions, dong.actions);
 
   let swiped = false;
   document.addEventListener('click', e => {
