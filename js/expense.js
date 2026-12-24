@@ -58,10 +58,10 @@
   const clean = s => C.enDigits(String(s)).replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/(\d)[٬,](?=\d)/g, '$1');
 
-  // تاریخ پیامک: «۱۴۰۵.۱۰.۰۳» (بلو) یا «۰۹۳۰-۲۰:۴۹» بدون سال (ملی)
+  // تاریخ پیامک: «۱۴۰۵.۱۰.۰۳» (بلو)، یا بدون سال «۰۹۳۰-۲۰:۴۹» (ملی) و «09/24_19:24» (رسالت)
   function smsDate(text, today) {
     const full = text.match(/\b(1[34]\d\d)[./-](\d{1,2})[./-](\d{1,2})\b/);
-    const short = full ? null : text.match(/\b(\d\d)(\d\d)-(\d{1,2}:\d\d)\b/);
+    const short = full ? null : text.match(/\b(\d\d)(\d\d)-(\d{1,2}:\d\d)\b/) || text.match(/(?<![\d/.])(\d\d)\/(\d\d)[_ -]+(\d{1,2}:\d\d)\b/);
     const time = short ? short[3] : (text.match(/\b(\d{1,2}:\d\d)\b/) || [])[1] || '';
     let y, m, d;
     if (full) [y, m, d] = full.slice(1).map(Number);
@@ -81,9 +81,9 @@
   function findAmount(text) {
     const first = list => { for (const re of list) { const m = text.match(re); if (m) return m[1]; } return null; };
     const out = first([/(\d{4,})\s*(?:ریال|تومان)?\s*از حساب/, /برداشت\s*(?:مبلغ)?\s*:?\s*(\d{4,})(?![\d+])/,
-      /(?<![\d/.:-])(\d{4,})-(?!\d)/, /(?<![\d/.])-(\d{4,})(?![\d:/-])/]);
+      /(?<![\d/.-])(\d{4,})-(?!\d)/, /(?<![\d/.])-(\d{4,})(?![\d:/-])/]);
     if (out) return { dir: 'out', value: out };
-    const inn = first([/(\d{4,})\s*(?:ریال|تومان)?\s*به حساب/, /(?<![\d/.:-])(\d{4,})\+/, /\+(\d{4,})(?![\d:/])/, /واریز[^\d\n]{0,25}(\d{4,})(?![\d-])/]);
+    const inn = first([/(\d{4,})\s*(?:ریال|تومان)?\s*به حساب/, /(?<![\d/.-])(\d{4,})\+/, /\+(\d{4,})(?![\d:/])/, /واریز[^\d\n]{0,25}(\d{4,})(?![\d-])/]);
     if (inn) return { dir: 'in', value: inn };
     const other = first([/(?:خرید|انتقال|پرداخت|کارمزد)[^\d\n+]{0,25}(\d{4,})(?![\d+])/]);
     return other ? { dir: 'out', value: other } : null;
@@ -102,9 +102,11 @@
     const toman = /تومان/.test(text) && !/ریال/.test(text);
     const amount = Math.round(Number(found.value) / (toman ? 1 : 10));
     if (!amount) return null;
-    const bank = BANKS.find(name => new RegExp(`(?:بانک[ \\t]*|^[ \\t]*)${name}(?![\u0600-\u06ff])`, 'm').test(text)) || (/بلوبانک/.test(text) ? 'بلو' : 'بانک');
+    // رسالت اسم بانک ندارد و با شماره حساب سه‌بخشی شروع می‌شود
+    const resalat = text.match(/^[ \t]*\d{1,3}\.(\d{5,})\.\d{1,3}[ \t]*$/m);
+    const bank = resalat ? 'رسالت' : BANKS.find(name => new RegExp(`(?:بانک[ \\t]*|^[ \\t]*)${name}(?![\u0600-\u06ff])`, 'm').test(text)) || (/بلوبانک/.test(text) ? 'بلو' : 'بانک');
     // فقط چهار رقم آخر حساب یا کارت نگه داشته می‌شود
-    const acct = ((text.match(/(?:حساب|کارت)[ \t]*:?[ \t]*[\d*.-]*?(\d{3,4})(?![\d*.-])/) || [])[1]) || '';
+    const acct = resalat ? resalat[1].slice(-4) : ((text.match(/(?:حساب|کارت)[ \t]*:?[ \t]*[\d*.-]*?(\d{3,4})(?![\d*.-])/) || [])[1]) || '';
     return { id: `${bank}-${when.date}-${when.time}-${amount}-${balance[1]}`.replace(/:/g, ''), amount, dir: found.dir, bank, acct, ...when };
   }
 
@@ -289,9 +291,11 @@
       const step = (n, html) => `<div class="step"><em>${fa(n)}</em><div>${html}</div></div>`;
       openSheet('گرفتن پیامک‌های بانک', `<p class="note">یک بار میانبر را در برنامه <b>Shortcuts</b> بساز (iOS 26 یا بالاتر).</p><div class="panel">
         ${step(1, `اسم میانبر دقیقاً <b dir="ltr">${SHORTCUT}</b> باشد.`)}
-        ${step(2, '<b dir="ltr">Find Message</b> با دو فیلتر <b dir="ltr">Body contains</b>: «مانده» و «موجودی»، و گزینه بالای فیلترها روی <b dir="ltr">Any</b>. مرتب‌سازی بر اساس تاریخ، جدیدترین اول، و <b dir="ltr">Limit</b> روی ۵۰.')}
-        ${step(3, '<b dir="ltr">Combine Text</b> روی نتیجه، با جداکننده <b dir="ltr">Custom</b>: <b dir="ltr">=====</b>')}
-        ${step(4, '<b dir="ltr">Copy to Clipboard</b>')}</div>
+        ${step(2, '<b dir="ltr">Find Message</b> با یک فیلتر <b dir="ltr">Body contains</b>: «مانده». جدیدترین اول و <b dir="ltr">Limit</b> روی ۵۰.')}
+        ${step(3, '<b dir="ltr">Combine Text</b> روی <b dir="ltr">Body</b> نتیجه، با جداکننده <b dir="ltr">Custom</b>: <b dir="ltr">=====</b>')}
+        ${step(4, 'مراحل ۲ و ۳ را دوباره بساز، این بار با «موجودی».')}
+        ${step(5, 'اکشن <b dir="ltr">Text</b>: نتیجه اول، یک خط <b dir="ltr">=====</b>، نتیجه دوم.')}
+        ${step(6, '<b dir="ltr">Copy to Clipboard</b> با ورودی همان <b dir="ltr">Text</b>')}</div>
         <p class="note">هر بار «همگام‌سازی» را بزن و بعد از اجرای میانبر به سبک‌بار برگرد. پیامک تکراری دوباره ثبت نمی‌شود و متن پیامک‌ها نگه داشته نمی‌شود.</p>
         <button class="btn block-btn" data-act="exPaste">وارد کردن دستی متن</button>`);
     }
