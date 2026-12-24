@@ -298,3 +298,10 @@ details summary { cursor: pointer; margin-top: 18px; padding: 10px 8px; font-wei
 body.gated > :not(#gate) { display: none !important; }
 #gate { max-width: 480px; margin: 0 auto; padding: calc(32px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); }
 #gate h1 { margin-bottom: 8px; }
+
+/* هزینه‌ها */
+.ex-month { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 4px; }
+.ex-cat { padding: 6px 0; }
+.ex-cat i { display: block; height: 7px; border-radius: 9px; }
+.cats .chip { background: var(--c); color: var(--on-pastel); border-color: transparent; }
+.cats .chip.on { background: var(--block); color: #fff; }

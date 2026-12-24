@@ -41,12 +41,12 @@
 
   // ---------- داده ----------
   const defaults = () => ({ theme: 'light', hide: false, income: 0, pin: null, salt: '', lastBackup: null, exported: {}, myName: '', sync: null });
-  let state = { debts: [], groups: [], settings: defaults() };
+  let state = { debts: [], groups: [], expenses: [], settings: defaults() };
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const o = JSON.parse(raw);
-      state = { debts: C.normalize(o.debts), groups: X.normalizeGroups(o.groups), settings: { ...defaults(), ...o.settings } };
+      state = { debts: C.normalize(o.debts), groups: X.normalizeGroups(o.groups), expenses: window.Expense.normalizeExpenses(o.expenses), settings: { ...defaults(), ...o.settings } };
     }
   } catch (e) {
     // داده خراب را نگه می‌داریم تا از دست نرود
@@ -128,8 +128,13 @@
 
   const quickForm = `<form id="quick" class="quickadd" autocomplete="off"><input name="q" enterkeyhint="go" placeholder="بنویس: ۵ میلیون به علی بدهکارم تا ۱۵ بهمن" aria-label="ثبت سریع با یک جمله"><button type="submit" aria-label="ثبت">${icon('plus')}</button></form>`;
 
+  const expenseBanner = () => {
+    const waiting = expense.pendingCount(), total = expense.monthTotal();
+    return `<button class="banner" data-act="expenses">${icon('list')}<div><b>هزینه‌ها</b><small>${waiting ? `${fa(waiting)} مورد دسته‌بندی نشده` : total ? `این ماه ${M(total)} تومان` : 'از پیامک بانک وارد کن'}</small></div>${icon('next')}</button>`;
+  };
+
   function viewHome() {
-    if (!state.debts.length) return quickForm + installBanner() + empty('هنوز چیزی ثبت نشده', 'قسط، چک، بدهی یا طلبت را اضافه کن تا سررسیدها یادت نرود.', true);
+    if (!state.debts.length) return quickForm + expenseBanner() + installBanner() + empty('هنوز چیزی ثبت نشده', 'قسط، چک، بدهی یا طلبت را اضافه کن تا سررسیدها یادت نرود.', true);
     const s = C.stats(state.debts, today()), t = C.iso2j(today());
     const pct = s.monthTotal ? Math.round(s.monthPaid / s.monthTotal * 100) : 0;
     const open = C.openItems(state.debts);
@@ -144,6 +149,7 @@
         <button class="pillbtn solid" data-act="add" data-preset="receive"><i>${icon('down')}</i>ثبت طلب</button>
       </div>
       ${quickForm}
+      ${expenseBanner()}
       <div>${installBanner()}
       ${s.overdue.length ? `<button class="banner danger" data-act="overdue">${icon('alert')}<div><b>${fa(s.overdue.length)} پرداخت معوق</b><small>جمعاً ${M(s.overdueTotal)} تومان</small></div>${icon('next')}</button>` : ''}
       ${soon.length ? `<button class="banner" data-act="item" data-id="${soon[0].d.id}" data-item="${soon[0].it.id}">${icon('alert')}<div><b>${esc(soon[0].d.title)}</b><small>${rel(soon[0].it.due)[0]}${soon.length > 1 ? ` و ${fa(soon.length - 1)} مورد دیگر` : ''}</small></div>${icon('next')}</button>` : ''}
@@ -192,8 +198,9 @@
   const listBody = () => (listMode === 'people' ? peopleCards() : listCards());
 
   function viewList() {
-    const modes = `<div class="seg modes">${[['items', 'موارد'], ['people', 'اشخاص'], ['dong', 'دنگ']].map(([v, l]) => `<button class="${listMode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div>`;
+    const modes = `<div class="seg modes">${[['items', 'موارد'], ['people', 'اشخاص'], ['dong', 'دنگ'], ['expense', 'هزینه‌ها']].map(([v, l]) => `<button class="${listMode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div>`;
     if (listMode === 'dong') return `${modes}<div class="cards">${dong.cards()}</div>`;
+    if (listMode === 'expense') return `${modes}${expense.view()}`;
     if (listMode === 'people') {
       return `${modes}<input class="search" id="search" placeholder="جستجوی نام…" value="${esc(query)}" aria-label="جستجوی نام">
       <div class="cards" id="cards">${peopleCards()}</div>`;
@@ -675,7 +682,7 @@
   }
 
   async function backup() {
-    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, groups: state.groups.map(g => ({ ...g, remote: undefined })) }, null, 1);
+    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, expenses: state.expenses, groups: state.groups.map(g => ({ ...g, remote: undefined })) }, null, 1);
     if (await sendFile(`sabokbar-backup-${today()}.json`, data, 'application/json')) {
       state.settings.lastBackup = today(); save(); render();
     }
@@ -689,6 +696,7 @@
       const debts = C.normalize(o.debts);
       ask(`${fa(debts.length)} مورد بازیابی شود و جای ${fa(state.debts.length)} مورد فعلی را بگیرد؟`, 'بازیابی', () => {
         state.debts = debts;
+        state.expenses = window.Expense.normalizeExpenses(o.expenses);
         // توکن در فایل پشتیبان نیست؛ اتصال گروه‌های همین گوشی می‌ماند
         state.groups = X.normalizeGroups(o.groups).map(g => ({ ...g, remote: state.groups.find(x => x.id === g.id)?.remote || null }));
         save(); closeAll(); render(true); toast('بازیابی شد');
@@ -830,6 +838,7 @@
       $('[name=party]', f).value = b.dataset.v;
       $('.names', f).innerHTML = nameChips(b.dataset.v);
     },
+    expenses: () => { tab = 'list'; listMode = 'expense'; query = ''; render(true); },
     mode: b => { listMode = b.dataset.v; query = ''; render(true); },
     person: b => openPerson(b.dataset.key),
     close: closeSheet,
@@ -901,7 +910,7 @@
       toast(r === 'granted' ? 'نشان آیکن فعال شد' : 'اجازه اعلان داده نشد');
     },
     wipe: () => ask('همه بدهی‌ها و طلب‌ها برای همیشه پاک می‌شوند و قابل بازگشت نیستند.', 'پاک کن', () => {
-      state.debts = []; state.groups = []; save(); closeAll(); render(true); toast('پاک شد');
+      state.debts = []; state.groups = []; state.expenses = []; save(); closeAll(); render(true); toast('پاک شد');
     }),
     demo
   };
@@ -911,6 +920,11 @@
     moneyField, textField, dateField, val, setMoney, dateText, today, sendFile, confetti
   });
   Object.assign(actions, dong.actions);
+  const expense = window.ExpenseUI({
+    $, $$, esc, fa, M, icon, state, save, render, toast, openSheet, closeSheet, closeAll, ask,
+    moneyField, textField, dateField, val, dateText, today
+  });
+  Object.assign(actions, expense.actions);
 
   let swiped = false;
   document.addEventListener('click', e => {
