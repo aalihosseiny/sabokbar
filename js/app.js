@@ -41,12 +41,18 @@
 
   // ---------- داده ----------
   const defaults = () => ({ theme: 'light', hide: false, income: 0, pin: null, salt: '', lastBackup: null, exported: {}, myName: '', sync: null });
-  let state = { debts: [], groups: [], expenses: [], settings: defaults() };
+  // دسته‌ها باید پیش از تراکنش‌ها ثبت شوند تا دسته شخصی‌شان معتبر بماند
+  function loadCats(list) {
+    const cats = window.Expense.normalizeCats(list);
+    window.Expense.setCustom(cats);
+    return cats;
+  }
+  let state = { debts: [], groups: [], expenses: [], cats: [], settings: defaults() };
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const o = JSON.parse(raw);
-      state = { debts: C.normalize(o.debts), groups: X.normalizeGroups(o.groups), expenses: window.Expense.normalizeExpenses(o.expenses), settings: { ...defaults(), ...o.settings } };
+      state = { debts: C.normalize(o.debts), groups: X.normalizeGroups(o.groups), cats: loadCats(o.cats), expenses: window.Expense.normalizeExpenses(o.expenses), settings: { ...defaults(), ...o.settings } };
     }
   } catch (e) {
     // داده خراب را نگه می‌داریم تا از دست نرود
@@ -694,7 +700,7 @@
   }
 
   async function backup() {
-    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, expenses: state.expenses, groups: state.groups.map(g => ({ ...g, remote: undefined })) }, null, 1);
+    const data = JSON.stringify({ app: 'hesabyar', version: 1, debts: state.debts, expenses: state.expenses, cats: state.cats, groups: state.groups.map(g => ({ ...g, remote: undefined })) }, null, 1);
     if (await sendFile(`sabokbar-backup-${today()}.json`, data, 'application/json')) {
       state.settings.lastBackup = today(); save(); render();
     }
@@ -708,6 +714,7 @@
       const debts = C.normalize(o.debts);
       ask(`${fa(debts.length)} مورد بازیابی شود و جای ${fa(state.debts.length)} مورد فعلی را بگیرد؟`, 'بازیابی', () => {
         state.debts = debts;
+        state.cats = loadCats(o.cats);
         state.expenses = window.Expense.normalizeExpenses(o.expenses);
         // توکن در فایل پشتیبان نیست؛ اتصال گروه‌های همین گوشی می‌ماند
         state.groups = X.normalizeGroups(o.groups).map(g => ({ ...g, remote: state.groups.find(x => x.id === g.id)?.remote || null }));
@@ -927,7 +934,7 @@
       toast(r === 'granted' ? 'نشان آیکن فعال شد' : 'اجازه اعلان داده نشد');
     },
     wipe: () => ask('همه بدهی‌ها و طلب‌ها برای همیشه پاک می‌شوند و قابل بازگشت نیستند.', 'پاک کن', () => {
-      state.debts = []; state.groups = []; state.expenses = []; save(); closeAll(); render(true); toast('پاک شد');
+      state.debts = []; state.groups = []; state.expenses = []; state.cats = loadCats([]); save(); closeAll(); render(true); toast('پاک شد');
     }),
     demo
   };

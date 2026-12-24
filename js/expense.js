@@ -3,17 +3,57 @@
   'use strict';
   const C = typeof module !== 'undefined' ? require('./core.js') : root.Core;
 
-  // [نام، رنگ، جهت] — in برای واریز، out برای خرج، both برای هر دو
+  const ICONS = {
+    food: 'M7 3v7a2 2 0 0 0 4 0V3M9 3v18M17 21V3c-2 1-3 4-3 8h3',
+    cup: 'M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2.5 2.5 0 0 1 0 5h-2M9 2v3M13 2v3',
+    car: 'M5 16v-4l2-5h10l2 5v4zM5 12h14M7 16v3M17 16v3',
+    bag: 'M5 8h14l-1 13H6zM9 10V6a3 3 0 0 1 6 0v4',
+    bolt: 'M13 2 5 14h6l-1 8 9-12h-6z',
+    house: 'M3 11.5 12 4l9 7.5M5 10v10h14V10M10 20v-5h4v5',
+    heart: 'M12 20C6 16 3 13 3 9a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 4-3 7-9 11z',
+    game: 'M7 8h10a5 5 0 0 1 4 8c-1 2-3 2-5-1H8c-2 3-4 3-5 1a5 5 0 0 1 4-8zM8 11v3M6.5 12.5h3M16 12h.1',
+    gift: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C9 7 7 3 10 3c1.5 0 2 4 2 4s.5-4 2-4c3 0 1 4-2 4z',
+    card: 'M3 6h18v12H3zM3 10h18M7 15h4',
+    dots: 'M6 12h.1M12 12h.1M18 12h.1',
+    money: 'M3 7h18v11H3zM12 10a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6 12.500h.1M18 12.500h.1',
+    work: 'M4 8h16v12H4zM9 8V5h6v3M4 13h16',
+    back: 'M9 5 5 9l4 4M5 9h9a5 5 0 0 1 0 10h-3',
+    swap: 'M7 7h13l-4-4M17 17H4l4 4',
+    ban: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M6 6l12 12',
+    plane: 'M21 3 3 10l7 3 3 7zM10 13l5-5',
+    book: 'M5 4h13v16H6a2 2 0 0 1 0-4h12M9 8h5',
+    phone: 'M7 3h10v18H7zM11 18h2',
+    paw: 'M8 17c0-2 2-4 4-4s4 2 4 4-2 2-4 2-4 0-4-2zM6 11h.1M9 7h.1M15 7h.1M18 11h.1',
+    sport: 'M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12',
+    shirt: 'M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3c-1 3-7 3-8 0z',
+    star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z'
+  };
+  const catIcon = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name] || ICONS.dots}"/></svg>`;
+  const COLORS = ['#fbd59c', '#f5c3d3', '#b7e0dc', '#d9c6f6', '#c9d9f5', '#e6d3bd', '#c7e8c0', '#f6e59a', '#f3bfb3', '#cfd3d8'];
+
+  // [نام، رنگ، جهت، آیکن] — in برای واریز، out برای خرج، both برای هر دو
   const CATS = {
-    food: ['خوراک', '#fbd59c', 'out'], cafe: ['کافه و رستوران', '#f5c3d3', 'out'], transport: ['رفت‌وآمد', '#b7e0dc', 'out'], shopping: ['خرید', '#d9c6f6', 'out'],
-    bills: ['قبض و شارژ', '#c9d9f5', 'out'], home: ['خانه', '#e6d3bd', 'out'], health: ['سلامت', '#c7e8c0', 'out'], fun: ['تفریح', '#f6e59a', 'out'],
-    gift: ['هدیه و کمک', '#f3bfb3', 'out'], debt: ['قسط و بدهی', '#cfd3d8', 'out'], other: ['سایر', '#dfe2e4', 'out'],
-    salary: ['حقوق', '#bfe8c8', 'in'], work: ['درآمد کاری', '#b7e0dc', 'in'], collect: ['وصول طلب', '#d9c6f6', 'in'],
-    giftin: ['هدیه', '#f5c3d3', 'in'], otherin: ['سایر واریز', '#dfe2e4', 'in'],
+    food: ['خوراک', '#fbd59c', 'out', 'food'], cafe: ['کافه و رستوران', '#f5c3d3', 'out', 'cup'], transport: ['رفت‌وآمد', '#b7e0dc', 'out', 'car'], shopping: ['خرید', '#d9c6f6', 'out', 'bag'],
+    bills: ['قبض و شارژ', '#c9d9f5', 'out', 'bolt'], home: ['خانه', '#e6d3bd', 'out', 'house'], health: ['سلامت', '#c7e8c0', 'out', 'heart'], fun: ['تفریح', '#f6e59a', 'out', 'game'],
+    gift: ['هدیه و کمک', '#f3bfb3', 'out', 'gift'], debt: ['قسط و بدهی', '#cfd3d8', 'out', 'card'], other: ['سایر', '#dfe2e4', 'out', 'dots'],
+    salary: ['حقوق', '#bfe8c8', 'in', 'money'], work: ['درآمد کاری', '#b7e0dc', 'in', 'work'], collect: ['وصول طلب', '#d9c6f6', 'in', 'back'],
+    giftin: ['هدیه', '#f5c3d3', 'in', 'gift'], otherin: ['سایر واریز', '#dfe2e4', 'in', 'dots'],
     // این دو در جمع‌ها حساب نمی‌شوند
-    transfer: ['بین حساب‌های خودم', '#eeeeee', 'both'], ignore: ['حساب نشود', '#eeeeee', 'both']
+    transfer: ['بین حساب‌های خودم', '#eeeeee', 'both', 'swap'], ignore: ['حساب نشود', '#eeeeee', 'both', 'ban']
   };
   const fits = (cat, dir) => Object.hasOwn(CATS, cat) && (CATS[cat][2] === dir || CATS[cat][2] === 'both');
+
+  // دسته‌های شخصی کنار دسته‌های آماده قرار می‌گیرند
+  function normalizeCats(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(c => c && /^c_\w{1,30}$/.test(c.id) && typeof c.label === 'string' && c.label.trim())
+      .map(c => ({ id: c.id, label: c.label.trim().slice(0, 30), color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : COLORS[0], dir: c.dir === 'in' ? 'in' : 'out', icon: Object.hasOwn(ICONS, c.icon) ? c.icon : 'star' }));
+  }
+  function setCustom(list) {
+    for (const k of Object.keys(CATS)) if (k.startsWith('c_')) delete CATS[k];
+    // متن داخل HTML می‌آید، پس نشانه‌های خطرناک خنثی می‌شوند
+    for (const c of list) CATS[c.id] = [c.label.replace(/[&<>"']/g, ' '), c.color, c.dir, c.icon];
+  }
 
   const clean = s => C.enDigits(String(s)).replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/(\d)[٬,](?=\d)/g, '$1');
@@ -110,7 +150,7 @@
     return { items, out: sum('out'), in: sum('in') };
   }
 
-  const api = { CATS, fits, parseSms, normalizeExpenses, monthSummary };
+  const api = { CATS, ICONS, fits, normalizeCats, setCustom, parseSms, normalizeExpenses, monthSummary };
   if (typeof module !== 'undefined') { module.exports = api; return; }
   root.Expense = api;
 
@@ -136,7 +176,7 @@
     const signed = e => `<b class="${e.dir === 'in' ? 'ok' : ''}">${e.dir === 'in' ? '+' : ''}${M(e.amount)}</b>`;
 
     const row = (e, withDate) => `<button class="row" data-act="exItem" data-id="${esc(e.id)}">
-      <span class="date-chip" style="--c:${e.cat ? CATS[e.cat][1] : '#ffab4a'}">${icon(!e.cat ? 'alert' : e.dir === 'in' ? 'arrowIn' : 'arrowOut')}</span>
+      <span class="date-chip" style="--c:${e.cat ? CATS[e.cat][1] : '#ffab4a'}">${e.cat ? catIcon(CATS[e.cat][3]) : icon('alert')}</span>
       <span class="mid"><b>${esc(e.note || catName(e))}</b><small>${e.note ? catName(e) + ' · ' : ''}${withDate ? when(e) : [e.time && fa(e.time), e.bank && esc(e.bank)].filter(Boolean).join(' · ')}</small></span>
       <span class="end">${signed(e)}</span></button>`;
 
@@ -169,7 +209,7 @@
     function catPanel(title, data, dir) {
       if (!data.cats.length) return '';
       return `<div class="panel"><b class="h">${title}</b>${data.cats.map(([k, v]) => `<button class="ex-cat" data-act="exCat" data-cat="${k}" data-dir="${dir}">
-        <span class="kv"><span>${k ? CATS[k][0] : 'دسته‌بندی نشده'}</span><span>${M(v)} · ${fa(Math.round(v / data.total * 100))}٪</span></span>
+        <span class="kv"><span><em style="--c:${k ? CATS[k][1] : '#ffab4a'}">${k ? catIcon(CATS[k][3]) : icon('alert')}</em>${k ? CATS[k][0] : 'دسته‌بندی نشده'}</span><span>${M(v)} · ${fa(Math.round(v / data.total * 100))}٪</span></span>
         <i style="width:${Math.max(3, Math.round(v / data.cats[0][1] * 100))}%;background:${k ? CATS[k][1] : '#ffab4a'}"></i></button>`).join('')}</div>`;
     }
 
@@ -180,6 +220,7 @@
       const shown = s.items.filter(e => (kind === 'all' || (kind === 'new' ? !e.cat : e.dir === kind)) && (catFilter === null || (e.cat || '') === catFilter));
       const list = mode === 'cats'
         ? (catPanel('خرج‌ها به تفکیک دسته', s.out, 'out') + catPanel('واریزها به تفکیک دسته', s.in, 'in') || '<div class="empty boxed">در این ماه تراکنشی ثبت نشده.</div>')
+          + `<button class="btn block-btn" data-act="exCats">${icon('gear')}دسته‌های من</button>`
         : `<div class="chips">${[['all', 'همه'], ['out', 'خرج'], ['in', 'واریز'], ['new', 'دسته‌بندی نشده']].map(([k, l]) => `<button class="chip ${kind === k ? 'on' : ''}" data-act="exKind" data-v="${k}">${l}</button>`).join('')}
             ${catFilter === null ? '' : `<button class="chip on" data-act="exKind" data-v="${kind}">${catFilter ? CATS[catFilter][0] : 'بی‌دسته'} ✕</button>`}</div>
           ${byDay(shown) || '<div class="empty boxed">تراکنشی با این فیلتر نیست.</div>'}`;
@@ -256,7 +297,70 @@
     }
 
     // ---------- دسته‌بندی ----------
-    const chips = (dir, selected) => `<div class="chips names cats">${Object.keys(CATS).filter(k => fits(k, dir)).map(k => `<button type="button" class="chip ${selected === k ? 'on' : ''}" data-cat="${k}" style="--c:${CATS[k][1]}">${CATS[k][0]}</button>`).join('')}</div>`;
+    const chips = (dir, selected) => {
+      // «بین حساب‌ها» و «حساب نشود» همیشه آخر
+      const keys = Object.keys(CATS).filter(k => fits(k, dir)).sort((a, b) => (CATS[a][2] === 'both') - (CATS[b][2] === 'both'));
+      return `<div class="cats">${keys.map(k => `<button type="button" class="cat ${selected === k ? 'on' : ''}" data-cat="${k}" style="--c:${CATS[k][1]}"><i>${catIcon(CATS[k][3])}</i>${CATS[k][0]}</button>`).join('')}
+        <button type="button" class="cat new" data-newcat><i>${icon('plus')}</i>دسته تازه</button></div>`;
+    };
+
+    // ---------- دسته‌های شخصی ----------
+    function applyCats() { setCustom(state.cats); save(); }
+
+    function catForm(dir, existing, done) {
+      const c = existing || { label: '', color: COLORS[0], icon: 'star', dir };
+      let { color, icon: chosen } = c;
+      let way = c.dir;
+      const el = openSheet(existing ? 'ویرایش دسته' : 'دسته تازه', `<form novalidate>
+        ${textField('label', 'اسم دسته', c.label, 'maxlength="30"')}
+        ${existing ? '' : `<div class="field"><span>برای</span><div class="seg">${[['out', 'خرج'], ['in', 'واریز']].map(([v, l]) => `<button type="button" data-way="${v}" class="${way === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`}
+        <div class="field"><span>آیکن</span><div class="icon-grid">${Object.keys(ICONS).filter(k => k !== 'ban').map(k => `<button type="button" data-ic="${k}" class="${chosen === k ? 'on' : ''}" aria-label="آیکن ${k}">${catIcon(k)}</button>`).join('')}</div></div>
+        <div class="field"><span>رنگ</span><div class="colors">${COLORS.map(v => `<button type="button" data-color="${v}" class="${color === v ? 'on' : ''}" style="--c:${v}" aria-label="رنگ"></button>`).join('')}</div></div>
+        <button type="submit" class="btn primary block-btn">ذخیره</button></form>`);
+      const form = $('form', el);
+      const mark = (attr, button) => $$(`[data-${attr}]`, form).forEach(x => x.classList.toggle('on', x === button));
+      form.addEventListener('click', ev => {
+        const b = ev.target.closest('button');
+        if (!b) return;
+        if (b.dataset.way) { way = b.dataset.way; mark('way', b); }
+        else if (b.dataset.ic) { chosen = b.dataset.ic; mark('ic', b); }
+        else if (b.dataset.color) { color = b.dataset.color; mark('color', b); }
+      });
+      form.addEventListener('submit', ev => {
+        ev.preventDefault();
+        const label = val(form, 'label');
+        if (!label) return toast('اسم دسته را بنویس');
+        if (Object.entries(CATS).some(([k, v]) => k !== existing?.id && v[0] === label && v[2] === way)) return toast('دسته‌ای با این اسم هست');
+        const item = { id: existing?.id || 'c_' + C.uid().replace(/\W/g, ''), label, color, icon: chosen, dir: way };
+        if (existing) Object.assign(existing, item);
+        else state.cats.push(item);
+        applyCats();
+        closeSheet();
+        done(item);
+      });
+    }
+
+    function manageCats() {
+      const el = openSheet('دسته‌های من', `${state.cats.map(c => `<div class="setting"><span class="cat-line"><em style="--c:${c.color}">${catIcon(c.icon)}</em><span>${esc(c.label)}<small>${c.dir === 'in' ? 'واریز' : 'خرج'}</small></span></span>
+          <span><button class="mini-btn" data-edit="${c.id}">ویرایش</button> <button class="mini-btn" data-del="${c.id}">حذف</button></span></div>`).join('') || '<div class="empty boxed"><b>دسته شخصی نداری</b>دسته‌های خودت را بساز، مثلاً «حیوان خانگی».</div>'}
+        <button class="btn primary block-btn" data-add>${icon('plus')}دسته تازه</button>`);
+      const reopen = () => { closeSheet(); render(); manageCats(); };
+      el.addEventListener('click', ev => {
+        const b = ev.target.closest('button');
+        if (!b) return;
+        if (b.hasAttribute('data-add')) catForm('out', null, reopen);
+        else if (b.dataset.edit) catForm(null, state.cats.find(c => c.id === b.dataset.edit), reopen);
+        else if (b.dataset.del) {
+          ask('این دسته حذف شود؟ تراکنش‌هایش «دسته‌بندی نشده» می‌شوند.', 'حذف', () => {
+            state.cats.splice(state.cats.findIndex(c => c.id === b.dataset.del), 1);
+            state.expenses.forEach(e => { if (e.cat === b.dataset.del) e.cat = null; });
+            applyCats();
+            catFilter = null;
+            reopen();
+          });
+        }
+      });
+    }
 
     // بدون شناسه: موارد دسته‌بندی‌نشده پشت سر هم
     function sorter(id, skip = new Set()) {
@@ -268,10 +372,12 @@
         ${chips(e.dir, e.cat)}
         <div class="btns">${id ? '<button class="btn primary" data-a="save">ذخیره</button><button class="btn danger" data-a="delete">حذف</button>' : '<button class="btn" data-a="skip">بعداً</button>'}</div>`);
       const next = () => { closeSheet(); render(); if (!id) sorter(null, skip); };
+      const choose = cat => { e.cat = cat; e.note = val(el, 'note'); save(); next(); };
       el.addEventListener('click', ev => {
         const b = ev.target.closest('button');
         if (!b) return;
-        if (b.dataset.cat) { e.cat = b.dataset.cat; e.note = val(el, 'note'); save(); next(); }
+        if (b.hasAttribute('data-newcat')) catForm(e.dir, null, c => { if (c.dir === e.dir) choose(c.id); });
+        else if (b.dataset.cat) choose(b.dataset.cat);
         else if (b.dataset.a === 'skip') { skip.add(e.id); next(); }
         else if (b.dataset.a === 'save') { e.note = val(el, 'note'); save(); next(); }
         else if (b.dataset.a === 'delete') {
@@ -294,6 +400,13 @@
         <button type="submit" class="btn primary block-btn">ذخیره</button></form>`);
       const form = $('form', el);
       form.addEventListener('click', ev => {
+        if (ev.target.closest('[data-newcat]')) {
+          return catForm(dir, null, c => {
+            if (c.dir !== dir) return;
+            cat = c.id;
+            $('.cats', form).outerHTML = chips(dir, cat);
+          });
+        }
         const b = ev.target.closest('[data-cat]');
         if (!b) return;
         cat = b.dataset.cat;
@@ -319,6 +432,7 @@
       recent: n => state.expenses.filter(e => e.cat !== 'ignore').sort(newest).slice(0, n).map(e => row(e, true)).join(''),
       actions: {
         exSync: sync,
+        exCats: manageCats,
         exPaste: () => { closeAll(); openPaste(); },
         exGuide: guide,
         exSort: () => sorter(),
