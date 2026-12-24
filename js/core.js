@@ -273,6 +273,28 @@
     return { text: L.map(fold).join('\r\n') + '\r\n', count };
   }
 
+  // ---------- ورودی میانبر Shortcuts: هر خط «زمان هشدار|عنوان» ----------
+  // زمان به شکل ISO با اختلاف ساعت محلی تا تقویم گوشی آن را اشتباه نخواند
+  function isoLocal(iso, hour = 9) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const off = -new Date(y, m - 1, d, hour).getTimezoneOffset();
+    const abs = Math.abs(off);
+    return `${iso}T${pad(hour)}:00:00${off < 0 ? '-' : '+'}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+  }
+
+  function buildShortcutLines(debts, today, only = null) {
+    return openItems(debts)
+      .filter(({ it }) => it.due && it.due >= today && (!only || only.has(it.id)))
+      .map(({ d, it }) => {
+        const before = Number.isInteger(d.remindDays) ? d.remindDays : 2;
+        const early = addDays(it.due, -before);
+        const j = iso2j(it.due);
+        const title = `${d.dir === 'pay' ? 'پرداخت' : 'دریافت'} ${d.title} - ${money(left(it))} تومان (سررسید ${faDigits(j.jd)} ${MONTHS[j.jm - 1]})`;
+        // جداکننده و خط تازه نباید داخل عنوان باشند
+        return `${isoLocal(early < today ? it.due : early)}|${title.replace(/[|\r\n]+/g, ' ')}`;
+      });
+  }
+
   // ---------- اعتبارسنجی داده (برای بازیابی پشتیبان) ----------
   const isDate = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(utc(s));
   const num = n => (Number.isFinite(+n) && +n > 0 ? Math.round(+n) : 0);
@@ -296,7 +318,7 @@
   const api = {
     toJalali, toGregorian, monthLength, j2iso, iso2j, todayIso, diffDays, addDays, addMonths, weekday,
     MONTHS, WEEKDAYS, TYPES, faDigits, enDigits, parseAmount, money, short, toWords,
-    uid, buildSchedule, left, remaining, total, nextItem, openItems, stats, payoffOrder, personKey, people, reminderSign, pendingReminders, buildIcs, normalize
+    uid, buildSchedule, left, remaining, total, nextItem, openItems, stats, payoffOrder, personKey, people, reminderSign, pendingReminders, buildIcs, isoLocal, buildShortcutLines, normalize
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;

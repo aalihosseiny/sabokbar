@@ -145,7 +145,7 @@
       <div>${installBanner()}
       ${s.overdue.length ? `<button class="banner danger" data-act="overdue">${icon('alert')}<div><b>${fa(s.overdue.length)} پرداخت معوق</b><small>جمعاً ${M(s.overdueTotal)} تومان</small></div>${icon('next')}</button>` : ''}
       ${soon.length ? `<button class="banner" data-act="item" data-id="${soon[0].d.id}" data-item="${soon[0].it.id}">${icon('alert')}<div><b>${esc(soon[0].d.title)}</b><small>${rel(soon[0].it.due)[0]}${soon.length > 1 ? ` و ${fa(soon.length - 1)} مورد دیگر` : ''}</small></div>${icon('next')}</button>` : ''}
-      ${pending ? `<button class="banner" data-act="ics">${icon('bell')}<div><b>${fa(pending)} سررسید بدون یادآور</b><small>برای اعلان گرفتن به تقویم اضافه کن</small></div>${icon('next')}</button>` : ''}
+      ${pending ? `<button class="banner" data-act="ics">${icon('bell')}<div><b>${fa(pending)} سررسید بدون یادآور</b><small>برای اعلان گرفتن، یادآورش را بساز</small></div>${icon('next')}</button>` : ''}
       </div>
       ${chartCard(s)}
       <div><h2>سررسیدهای پیش رو <button data-act="tab" data-tab="calendar">تقویم</button></h2>
@@ -332,7 +332,7 @@
         <div data-show="loan">${textField('paid', 'چند قسط قبلاً دادی؟', '', 'inputmode="numeric" placeholder="۰"')}</div></div>`}
       <div data-show="cheque"><div class="grid2">${textField('bank', 'بانک', d.bank)}${textField('chequeNo', 'شماره چک', d.chequeNo, 'inputmode="numeric"')}</div>
         ${textField('sayad', 'شناسه صیادی', d.sayad, 'inputmode="numeric"')}</div>
-      ${selectField('remindDays', 'یادآوری در تقویم', [[0, 'همان روز'], [1, 'یک روز قبل'], [2, 'دو روز قبل'], [3, 'سه روز قبل'], [7, 'یک هفته قبل']], d.remindDays)}
+      ${selectField('remindDays', 'زمان یادآوری', [[0, 'همان روز'], [1, 'یک روز قبل'], [2, 'دو روز قبل'], [3, 'سه روز قبل'], [7, 'یک هفته قبل']], d.remindDays)}
       <label class="field"><span>یادداشت</span><textarea class="input" name="note" rows="2" maxlength="1000">${esc(d.note)}</textarea></label>
       <button class="btn primary block-btn" type="submit">ذخیره</button></form>`);
     const form = $('form', el);
@@ -439,7 +439,7 @@
       <div class="kv"><span>${verb} شده</span><span>${M(it.paidAmount)} تومان</span></div>
       <div class="kv"><span>مانده کل این مورد</span><span>${M(C.remaining(d))} تومان</span></div>
       ${rem ? `<div class="slider"><span>بکش تا ${verb} ثبت شود</span><button type="button" class="knob" aria-label="ثبت ${verb}">${icon('slide')}</button></div>` : ''}
-      ${rem && it.due && it.due >= today() ? `<button type="button" class="btn block-btn" data-a="remind">${icon('bell')}یادآور این سررسید در تقویم</button>` : ''}
+      ${rem && it.due && it.due >= today() ? `<button type="button" class="btn block-btn" data-a="remind">${icon('bell')}یادآور این سررسید</button>` : ''}
       ${it.paidAmount ? `<button type="button" class="btn block-btn" data-a="unpay">لغو ${verb}</button>` : ''}
       <details><summary>ویرایش مبلغ یا تاریخ</summary>${moneyField('amount', 'مبلغ (تومان)', it.amount, false)}${dateField('due', 'تاریخ', it.due)}
         <button type="button" class="btn block-btn" data-a="update">ذخیره تغییر</button></details>
@@ -455,7 +455,7 @@
     form.addEventListener('click', e => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'half' || a === 'max') { setMoney($('[name=pay]', form), a === 'max' ? rem : Math.ceil(rem / 2)); return; }
-      if (a === 'remind') { exportReminders(new Set([it.id])); return; }
+      if (a === 'remind') { openReminders(new Set([it.id])); return; }
       if (a === 'unpay') { it.paidAmount = 0; it.paidAt = null; }
       else if (a === 'update') {
         const n = C.parseAmount(val(form, 'amount'));
@@ -530,7 +530,7 @@
       <div class="field"><span>ظاهر</span><div class="seg">${[['auto', 'خودکار'], ['dark', 'تیره'], ['light', 'روشن']].map(([v, l]) => `<button class="${s.theme === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
       ${moneyField('income', 'درآمد ماهانه (تومان، اختیاری)', s.income, false)}
       <h2>یادآوری</h2>
-      ${row('ics', 'افزودن سررسیدها به تقویم آیفون', 'اعلان ساعت ۹ صبح، حتی وقتی برنامه بسته است')}
+      ${row('ics', 'یادآور پرداخت‌ها در آیفون', 'اعلان ساعت ۹ صبح، حتی وقتی برنامه بسته است')}
       ${'setAppBadge' in navigator ? row('badge', 'نشان روی آیکن برنامه', 'تعداد معوق و امروز؛ با هر باز شدن برنامه به‌روز می‌شود') : ''}
       <h2>داده‌ها و امنیت</h2>
       ${row('backup', 'گرفتن پشتیبان', s.lastBackup ? 'آخرین: ' + dateText(s.lastBackup, true) : 'هنوز پشتیبان نگرفته‌ای')}
@@ -568,19 +568,65 @@
     save(); render();
   }
 
-  function openIcs() {
-    const all = C.pendingReminders(state.debts, today());
+  // متن در کلیپ‌بورد قرار می‌گیرد و میانبر «SabokBar» با آن اجرا می‌شود
+  async function runShortcut(lines) {
+    try { await navigator.clipboard.writeText(lines.join('\n')); }
+    catch (e) { toast('کپی کردن ممکن نشد'); return false; }
+    location.href = 'shortcuts://run-shortcut?name=SabokBar&input=clipboard';
+    return true;
+  }
+
+  function markReminded(ids) {
+    for (const { it } of C.openItems(state.debts)) {
+      if (ids.has(it.id)) state.settings.exported[it.id] = C.reminderSign(it);
+    }
+    save(); render();
+  }
+
+  function openReminders(only) {
+    const all = C.pendingReminders(state.debts, today()).filter(x => !only || only.has(x.it.id));
     if (!all.length) return toast('سررسیدی در پیش نیست');
-    const fresh = C.pendingReminders(state.debts, today(), state.settings.exported);
-    const el = openSheet('یادآوری در تقویم', `<p class="note">۱. دکمه زیر را بزن. اگر «Calendar» در فهرست نبود، «Save to Files» را انتخاب کن و فایل را از برنامه Files باز کن.<br>۲. «Add All» را بزن و بهتر است یک تقویم جدا به نام «بدهی‌ها» انتخاب کنی.<br>۳. اعلان‌ها ساعت ۹ صبح می‌آیند، حتی وقتی سبک‌بار بسته است.<br>۴. اگر سررسیدی را پرداخت یا حذف کردی، رویدادش را خودت از تقویم پاک کن.</p>
-      ${fresh.length && fresh.length < all.length ? `<button class="btn primary block-btn" data-a="new">فقط موارد تازه (${fa(fresh.length)})</button>` : ''}
-      <button class="btn ${fresh.length === all.length ? 'primary ' : ''}block-btn" data-a="all">همه سررسیدها (${fa(all.length)})</button>`);
-    el.addEventListener('click', e => {
+    const fresh = only ? all : C.pendingReminders(state.debts, today(), state.settings.exported);
+    const main = fresh.length ? fresh : all;
+    const el = openSheet('یادآور پرداخت‌ها', `<p class="note">یادآورها در برنامه Reminders آیفون ساخته می‌شوند و ساعت ۹ صبح اعلان می‌دهند. بار اول باید میانبر را بسازی.</p>
+      <button class="btn primary block-btn" data-a="run">${icon('bell')}ساخت یادآور (${fa(main.length)})</button>
+      <div class="confirm" hidden><p class="note">اگر یادآورها در Reminders ساخته شدند، تأیید کن تا دوباره ساخته نشوند.</p>
+        <button class="btn block-btn" data-a="done">${icon('check')}بله، ساخته شدند</button></div>
+      <button class="btn block-btn" data-a="guide">راهنمای ساخت میانبر</button>
+      ${!only && fresh.length && fresh.length < all.length ? `<button class="btn block-btn" data-a="runAll">همه سررسیدها (${fa(all.length)})</button>` : ''}
+      <button class="btn block-btn" data-a="file">فایل تقویم (برای Mail)</button>`);
+    let sent = null;
+    el.addEventListener('click', async e => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (!a) return;
-      closeSheet();
-      exportReminders(a === 'new' ? new Set(fresh.map(x => x.it.id)) : null);
+      if (a === 'guide') return openShortcutGuide();
+      const ids = new Set((a === 'runAll' ? all : main).map(x => x.it.id));
+      if (a === 'run' || a === 'runAll') {
+        if (await runShortcut(C.buildShortcutLines(state.debts, today(), ids))) {
+          sent = ids;
+          $('.confirm', el).hidden = false;
+        }
+      } else if (a === 'done' && sent) { closeSheet(); markReminded(sent); toast('ثبت شد'); }
+      else if (a === 'file') { closeSheet(); exportReminders(ids); }
     });
+  }
+
+  function openShortcutGuide() {
+    const step = (n, html) => `<div class="step"><em>${fa(n)}</em><div>${html}</div></div>`;
+    const el = openSheet('ساخت میانبر (یک بار)', `<div class="panel">
+      ${step(1, 'برنامه <b>Shortcuts</b> را باز کن و <b>+</b> را بزن.')}
+      ${step(2, 'اسم میانبر را دقیقاً <b dir="ltr">SabokBar</b> بگذار.')}
+      ${step(3, 'اکشن <b dir="ltr">Split Text</b> را اضافه کن. ورودی: <b dir="ltr">Shortcut Input</b>، جداکننده: <b dir="ltr">New Lines</b>.')}
+      ${step(4, 'اکشن <b dir="ltr">Repeat with Each</b> را اضافه کن. قدم‌های ۵ تا ۹ باید <b>داخل</b> آن باشند.')}
+      ${step(5, 'اکشن <b dir="ltr">Split Text</b>. ورودی: <b dir="ltr">Repeat Item</b>، جداکننده: <b dir="ltr">Custom</b> و علامت <b dir="ltr">|</b>')}
+      ${step(6, 'اکشن <b dir="ltr">Get Item from List</b>: گزینه <b dir="ltr">First Item</b> از Split Text قدم ۵.')}
+      ${step(7, 'اکشن <b dir="ltr">Get Dates from Input</b> روی نتیجه قدم ۶.')}
+      ${step(8, 'دوباره <b dir="ltr">Get Item from List</b>: گزینه <b dir="ltr">Last Item</b> از Split Text قدم ۵ (نه از تاریخ).')}
+      ${step(9, 'اکشن <b dir="ltr">Add New Reminder</b>: متن = نتیجه قدم ۸. <b dir="ltr">Alert</b> را روی <b dir="ltr">At Time</b> و زمان را <b dir="ltr">Dates</b> قدم ۷ بگذار. فهرست دلخواه مثلاً «بدهی‌ها».')}
+      </div>
+      <button class="btn primary block-btn" data-a="test">آزمایش میانبر با یک یادآور</button>
+      <p class="note">باید یک یادآور «آزمایش سبک‌بار» برای فردا ساعت ۹ ساخته شود. تاریخش را نگاه کن و بعد پاکش کن. دفعه اول اجازه‌هایی که آیفون می‌پرسد را تأیید کن.</p>`);
+    $('[data-a=test]', el).addEventListener('click', () => runShortcut([`${C.isoLocal(C.addDays(today(), 1))}|آزمایش سبک‌بار`]));
   }
 
   async function backup() {
@@ -778,7 +824,7 @@
       $$('button', b.parentElement).forEach(x => x.classList.toggle('on', x === b));
     },
     nudge: b => nudge(b.dataset.key),
-    ics: openIcs,
+    ics: () => openReminders(),
     backup,
     restore: () => { const f = $('#file'); f.value = ''; f.click(); },
     pin: togglePin,
