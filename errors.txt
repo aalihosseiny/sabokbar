@@ -1,0 +1,40 @@
+12-25 18:05:56.761  4846  4846 D AndroidRuntime: Shutting down VM
+12-25 18:05:59.698  4943  4943 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 18:05:59.702  4943  4943 I AndroidRuntime: Using default boot image
+12-25 18:05:59.702  4943  4943 I AndroidRuntime: Leaving lock profiling enabled
+12-25 18:05:59.813  4943  4943 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 18:06:00.857  4943  4943 D AndroidRuntime: Shutting down VM
+12-25 18:06:15.773  5139  5139 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 18:06:15.817  5139  5139 I AndroidRuntime: Using default boot image
+12-25 18:06:15.817  5139  5139 I AndroidRuntime: Leaving lock profiling enabled
+12-25 18:06:16.197  5139  5139 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 18:06:18.175  5139  5139 D AndroidRuntime: Shutting down VM
+12-25 18:06:21.675  5246  5246 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 18:06:21.719  5246  5246 I AndroidRuntime: Using default boot image
+12-25 18:06:21.719  5246  5246 I AndroidRuntime: Leaving lock profiling enabled
+12-25 18:06:22.122  5246  5246 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 18:06:25.176  5246  5246 D AndroidRuntime: Shutting down VM
+12-25 18:06:38.520  5491  5491 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-25 18:06:38.526  5491  5491 I AndroidRuntime: Using default boot image
+12-25 18:06:38.526  5491  5491 I AndroidRuntime: Leaving lock profiling enabled
+12-25 18:06:38.693  5491  5491 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 18:06:39.909  5491  5491 D AndroidRuntime: Shutting down VM
+12-25 18:06:55.348  5674  6037 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/ir.sabokbar.app/cache/WebView/Default/HTTP Cache/Code Cache/wasm: No such file or directory (2)
+12-25 18:06:55.348  5674  6037 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-25 18:06:55.349  5674  6037 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/ir.sabokbar.app/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)
+12-25 18:06:55.350  5674  6037 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-25 18:06:57.014  6092  6092 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 18:06:57.019  6092  6092 I AndroidRuntime: Using default boot image
+12-25 18:06:57.020  6092  6092 I AndroidRuntime: Leaving lock profiling enabled
+12-25 18:06:57.427  6092  6092 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 18:07:01.528  6092  6092 D AndroidRuntime: Shutting down VM
+12-25 18:07:09.952  6150  6150 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 18:07:09.989  6150  6150 I AndroidRuntime: Using default boot image
+12-25 18:07:09.997  6150  6150 I AndroidRuntime: Leaving lock profiling enabled
+12-25 18:07:10.271  6150  6150 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 18:07:12.383  6150  6150 D AndroidRuntime: Shutting down VM
+12-25 18:07:16.025  6246  6246 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 18:07:16.043  6246  6246 I AndroidRuntime: Using default boot image
+12-25 18:07:16.043  6246  6246 I AndroidRuntime: Leaving lock profiling enabled
+12-25 18:07:16.291  6246  6246 D AndroidRuntime: Calling main entry com.android.commands.content.Content
+12-25 18:07:16.337  6246  6246 D AndroidRuntime: Shutting down VM

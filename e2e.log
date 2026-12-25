@@ -1,0 +1,244 @@
++ P=ir.sabokbar.app
++ mkdir -p shots
++ n=0
++ adb logcat -c
++ adb install -r dist/sabokbar.apk
+Performing Streamed Install
+Success
++ for x in READ_SMS RECEIVE_SMS POST_NOTIFICATIONS
++ adb shell pm grant ir.sabokbar.app android.permission.READ_SMS
++ for x in READ_SMS RECEIVE_SMS POST_NOTIFICATIONS
++ adb shell pm grant ir.sabokbar.app android.permission.RECEIVE_SMS
++ for x in READ_SMS RECEIVE_SMS POST_NOTIFICATIONS
++ adb shell pm grant ir.sabokbar.app android.permission.POST_NOTIFICATIONS
++ adb shell appops set ir.sabokbar.app SYSTEM_ALERT_WINDOW allow
++ adb shell am start -W -n ir.sabokbar.app/.MainActivity
+Starting: Intent { cmp=ir.sabokbar.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: ir.sabokbar.app/.MainActivity
+TotalTime: 3333
+WaitTime: 3347
+Complete
++ sleep 8
++ shot first
++ n=1
++ adb exec-out screencap -p
++ adb shell input keyevent KEYCODE_HOME
++ sleep 2
++ sms 'بانک ملی\nبرداشت:1,875,000-\nحساب:1111\nمانده:452,125,000\n1003-08:30'
++ adb emu sms send 1000 'بانک ملی\nبرداشت:1,875,000-\nحساب:1111\nمانده:452,125,000\n1003-08:30'
+OK
++ see 'برای چی خرج شد'
+++ seq 1 12
++ for i in $(seq 1 12)
++ adb shell uiautomator dump /sdcard/u.xml
++ adb shell cat /sdcard/u.xml
++ grep -q 'برای چی خرج شد'
++ sleep 2
++ for i in $(seq 1 12)
++ adb shell uiautomator dump /sdcard/u.xml
++ adb shell cat /sdcard/u.xml
++ grep -q 'برای چی خرج شد'
++ sleep 2
++ for i in $(seq 1 12)
++ adb shell uiautomator dump /sdcard/u.xml
++ adb shell cat /sdcard/u.xml
++ grep -q 'برای چی خرج شد'
++ echo 'SEEN برای چی خرج شد try 3'
+SEEN برای چی خرج شد try 3
++ return
++ sleep 1
++ shot popup
++ n=2
++ adb exec-out screencap -p
++ tap خوراک
++ adb shell uiautomator dump /sdcard/u.xml
++ adb pull -q /sdcard/u.xml u.xml
++ python3 - خوراک
++ '[' -s xy ']'
+++ cat xy
++ adb shell input tap 921 1767
++ sleep 1
++ shot answered
++ n=3
++ adb exec-out screencap -p
++ sleep 3
++ shot after
++ n=4
++ adb exec-out screencap -p
++ adb shell am start -W -n ir.sabokbar.app/.MainActivity
+Starting: Intent { cmp=ir.sabokbar.app/.MainActivity }
+Warning: Activity not started, its current task has been brought to the front
+Status: ok
+LaunchState: HOT
+Activity: ir.sabokbar.app/.MainActivity
+TotalTime: 431
+WaitTime: 463
+Complete
++ sleep 5
++ shot home
++ n=5
++ adb exec-out screencap -p
++ sms 'بانک ملی\nبرداشت:2,500,000-\nحساب:1111\nمانده:449,625,000\n1003-09:30'
++ adb emu sms send 1000 'بانک ملی\nبرداشت:2,500,000-\nحساب:1111\nمانده:449,625,000\n1003-09:30'
+OK
++ see 'تراکنش تازه'
+++ seq 1 12
++ for i in $(seq 1 12)
++ adb shell uiautomator dump /sdcard/u.xml
++ grep -q 'تراکنش تازه'
++ adb shell cat /sdcard/u.xml
++ sleep 2
++ for i in $(seq 1 12)
++ adb shell uiautomator dump /sdcard/u.xml
++ grep -q 'تراکنش تازه'
++ adb shell cat /sdcard/u.xml
++ echo 'SEEN تراکنش تازه try 2'
+SEEN تراکنش تازه try 2
++ return
++ sleep 1
++ shot inside
++ n=6
++ adb exec-out screencap -p
++ adb shell input keyevent KEYCODE_BACK
++ sleep 1
++ adb shell input keyevent KEYCODE_HOME
++ adb shell appops set ir.sabokbar.app SYSTEM_ALERT_WINDOW deny
++ sms 'بانک ملی\nواریز:10,000,000+\nحساب:1111\nمانده:459,625,000\n1003-10:30'
++ adb emu sms send 1000 'بانک ملی\nواریز:10,000,000+\nحساب:1111\nمانده:459,625,000\n1003-10:30'
+OK
++ sleep 5
++ adb shell cmd statusbar expand-notifications
++ sleep 2
++ shot note
++ n=7
++ adb exec-out screencap -p
++ tap حقوق
++ adb shell uiautomator dump /sdcard/u.xml
++ adb pull -q /sdcard/u.xml u.xml
++ python3 - حقوق
++ '[' -s xy ']'
+++ cat xy
++ adb shell input tap 217 1141
++ sleep 2
++ adb shell cmd statusbar collapse
++ adb root
+restarting adbd as root
++ sleep 3
++ adb shell cat /data/data/ir.sabokbar.app/shared_prefs/sabok.xml
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="answers">[{&quot;body&quot;:&quot;بانک ملی\nواریز:10,000,000+\nحساب:1111\nمانده:459,625,000\n1003-10:30&quot;,&quot;cat&quot;:&quot;salary&quot;,&quot;at&quot;:1798222000886}]</string>
+    <string name="later">[]</string>
+    <string name="config">{&quot;ask&quot;:true,&quot;popup&quot;:true,&quot;out&quot;:[{&quot;id&quot;:&quot;food&quot;,&quot;label&quot;:&quot;خوراک&quot;},{&quot;id&quot;:&quot;shopping&quot;,&quot;label&quot;:&quot;خرید&quot;}],&quot;in&quot;:[{&quot;id&quot;:&quot;salary&quot;,&quot;label&quot;:&quot;حقوق&quot;},{&quot;id&quot;:&quot;work&quot;,&quot;label&quot;:&quot;درآمد کاری&quot;}]}</string>
+    <string name="due">[]</string>
+</map>
++ adb shell am force-stop ir.sabokbar.app
+++ date +%s
++ NOW=1798221947000
++ adb shell 'cat > /data/data/ir.sabokbar.app/shared_prefs/sabok.xml'
+++ adb shell cat /data/data/ir.sabokbar.app/shared_prefs/sabok.xml
+++ sed -n 's/.*name="answers">\(.*\)<\/string>.*/\1/p'
++ adb shell am broadcast -a android.intent.action.MY_PACKAGE_REPLACED -n ir.sabokbar.app/.BootReceiver
+Broadcasting: Intent { act=android.intent.action.MY_PACKAGE_REPLACED flg=0x400000 cmp=ir.sabokbar.app/.BootReceiver }
+Broadcast completed: result=0
++ sleep 4
++ adb shell cmd statusbar expand-notifications
++ sleep 2
++ shot due
++ n=8
++ adb exec-out screencap -p
++ adb shell cmd statusbar collapse
++ adb shell am start -W -n ir.sabokbar.app/.MainActivity
+Starting: Intent { cmp=ir.sabokbar.app/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: ir.sabokbar.app/.MainActivity
+TotalTime: 1770
+WaitTime: 1774
+Complete
++ see همگام‌سازی
+++ seq 1 12
++ for i in $(seq 1 12)
++ adb shell uiautomator dump /sdcard/u.xml
++ adb shell cat /sdcard/u.xml
++ grep -q همگام‌سازی
++ sleep 2
++ for i in $(seq 1 12)
++ adb shell uiautomator dump /sdcard/u.xml
++ adb shell cat /sdcard/u.xml
++ grep -q همگام‌سازی
++ echo 'SEEN همگام‌سازی try 2'
+SEEN همگام‌سازی try 2
++ return
++ sleep 1
++ shot final
++ n=9
++ adb exec-out screencap -p
++ adb shell dumpsys alarm
++ grep -A3 ir.sabokbar.app
++ head -20
++ adb shell content query --uri content://sms/inbox
+Row: 0 _id=3, thread_id=1, address=1000, person=NULL, date=1798221991203, date_sent=1798221990000, protocol=0, read=0, status=-1, type=1, reply_path_present=0, subject=NULL, body=بانک ملی
+واریز:10,000,000+
+حساب:1111
+مانده:459,625,000
+1003-10:30, service_center=NULL, locked=0, sub_id=1, error_code=0, creator=com.google.android.apps.messaging, seen=1
+Row: 1 _id=2, thread_id=1, address=1000, person=NULL, date=1798221975656, date_sent=1798221975000, protocol=0, read=0, status=-1, type=1, reply_path_present=0, subject=NULL, body=بانک ملی
+برداشت:2,500,000-
+حساب:1111
+مانده:449,625,000
+1003-09:30, service_center=NULL, locked=0, sub_id=1, error_code=0, creator=com.google.android.apps.messaging, seen=1
+Row: 2 _id=1, thread_id=1, address=1000, person=NULL, date=1798221944956, date_sent=1798221944000, protocol=0, read=0, status=-1, type=1, reply_path_present=0, subject=NULL, body=بانک ملی
+برداشت:1,875,000-
+حساب:1111
+مانده:452,125,000
+1003-08:30, service_center=NULL, locked=0, sub_id=1, error_code=0, creator=com.google.android.apps.messaging, seen=1
++ adb logcat -d
++ grep -iE 'sms|SabokBar|ActivityTaskManager.*sabok'
++ grep -v 'I am_\|SmsRetriever'
++ tail -40
+12-25 18:06:47.274   521   547 W UsageStatsService: Unexpected activity event reported! (ir.sabokbar.app/ir.sabokbar.app.MainActivity event : 23 instanceId : 46288366)
+12-25 18:06:47.283   521   534 W InputManager-JNI: Input channel object '7d98080 ir.sabokbar.app/ir.sabokbar.app.MainActivity (client)' was disposed without first being removed with the input manager!
+12-25 18:06:47.336   521  2502 V ActivityManager: Got obituary of 3783:ir.sabokbar.app
+12-25 18:06:47.375  1045  1045 D CarrierSvcBindHelper: onHandleForceStop: [ir.sabokbar.app]
+12-25 18:06:47.467   521  2732 I ActivityManager: Broadcasting: Intent { act=android.intent.action.MY_PACKAGE_REPLACED flg=0x400000 cmp=ir.sabokbar.app/.BootReceiver }
+12-25 18:06:47.468   521  2732 I ActivityManager: Enqueued broadcast Intent { act=android.intent.action.MY_PACKAGE_REPLACED flg=0x400000 cmp=ir.sabokbar.app/.BootReceiver }: 0
+12-25 18:06:47.477   521   549 I ActivityManager: Start proc 5674:ir.sabokbar.app/u0a192 for broadcast {ir.sabokbar.app/ir.sabokbar.app.BootReceiver}
+12-25 18:06:47.508  5674  5674 I ir.sabokbar.app: Using CollectorTypeCC GC.
+12-25 18:06:47.508  5674  5674 W ir.sabokbar.app: Unexpected CPU variant for x86: x86_64.
+12-25 18:06:47.508  5674  5674 W ir.sabokbar.app: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-25 18:06:47.513  5674  5674 E ir.sabokbar.app: Not starting debugger since process cannot load the jdwp agent.
+12-25 18:06:47.536  5674  5674 D nativeloader: Configuring clns-6 for other apk /data/app/~~PM9jiNA25mnqZmNfbx-QJQ==/ir.sabokbar.app-J679_-skdugIjw8JbhmD0w==/base.apk. target_sdk_version=35, uses_libraries=, library_path=/data/app/~~PM9jiNA25mnqZmNfbx-QJQ==/ir.sabokbar.app-J679_-skdugIjw8JbhmD0w==/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/ir.sabokbar.app
+12-25 18:06:47.542  5674  5674 V GraphicsEnvironment: ANGLE GameManagerService for ir.sabokbar.app: false
+12-25 18:06:47.543  5674  5674 V GraphicsEnvironment: ir.sabokbar.app is not listed in per-application setting
+12-25 18:06:50.841  5726  5726 I Thunderbird: starting outgoing sms listener [CONTEXT service_id=226 ]
+12-25 18:06:54.736   521   936 V SplashScreenExceptionList: SplashScreen checking exception for package ir.sabokbar.app (target sdk:35) -> false
+12-25 18:06:54.738   835   887 V WindowManagerShell: Transition requested: android.os.BinderProxy@74cea63 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=ir.sabokbar.app/.MainActivity } baseActivity=ComponentInfo{ir.sabokbar.app/ir.sabokbar.app.MainActivity} topActivity=ComponentInfo{ir.sabokbar.app/ir.sabokbar.app.MainActivity} origActivity=null realActivity=ComponentInfo{ir.sabokbar.app/ir.sabokbar.app.MainActivity} numActivities=1 lastActiveTime=130612 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@6bc2660} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{dc719 ir.sabokbar.app.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-25 18:06:54.739   521   936 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=ir.sabokbar.app/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+12-25 18:06:54.928  5674  5674 W ir.sabokbar.app: Entry not found
+12-25 18:06:55.057   521   549 I ActivityManager: Start proc 6022:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i1 for  {ir.sabokbar.app/org.chromium.content.app.SandboxedProcessService0:0}
+12-25 18:06:55.348  5674  6037 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/ir.sabokbar.app/cache/WebView/Default/HTTP Cache/Code Cache/wasm: No such file or directory (2)
+12-25 18:06:55.349  5674  6037 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/ir.sabokbar.app/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)
+12-25 18:06:55.645   521  2716 D CoreBackPreview: Window{94b2425 u0 Splash Screen ir.sabokbar.app}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@7833c13, mPriority=0, mIsAnimationCallback=false}
+12-25 18:06:55.717   521   535 D CoreBackPreview: Window{1a6b85a u0 ir.sabokbar.app/ir.sabokbar.app.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@7835003, mPriority=0, mIsAnimationCallback=false}
+12-25 18:06:56.125   521   538 V WindowManager: Sent Transition #13 createdAt=12-25 18:06:54.733 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=ir.sabokbar.app/.MainActivity } baseActivity=ComponentInfo{ir.sabokbar.app/ir.sabokbar.app.MainActivity} topActivity=ComponentInfo{ir.sabokbar.app/ir.sabokbar.app.MainActivity} origActivity=null realActivity=ComponentInfo{ir.sabokbar.app/ir.sabokbar.app.MainActivity} numActivities=1 lastActiveTime=130612 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{8a5440c Task{cbbd2df #10 type=standard A=10192:ir.sabokbar.app}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{661d155 ir.sabokbar.app.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-25 18:06:56.129   521   538 V WindowManager:     info={id=13 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{8a5440c Task{cbbd2df #10 type=standard A=10192:ir.sabokbar.app}}} m=OPEN f=NONE leash=Surface(name=Task=10)/@0x5f3435e sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{c06c1a3 Task{93f85fc #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x7ff32d sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-25 18:06:56.506   521   538 I ActivityTaskManager: Displayed ir.sabokbar.app/.MainActivity for user 0: +1s770ms
+12-25 18:06:56.740   521   936 I ImeTracker: ir.sabokbar.app:eb1714a3: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-25 18:06:56.740   521   936 I ImeTracker: ir.sabokbar.app:eb1714a3: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-25 18:06:56.761  1548  1548 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=ir.sabokbar.app fieldId=0 fieldName=null extras=null}, false)
+12-25 18:06:57.056   521   824 D CoreBackPreview: Window{94b2425 u0 Splash Screen ir.sabokbar.app EXITING}: Setting back callback null
+12-25 18:06:57.056   521   824 W InputManager-JNI: Input channel object '94b2425 Splash Screen ir.sabokbar.app (client)' was disposed without first being removed with the input manager!
+12-25 18:06:57.853   521  2716 D BiometricService/PreAuthInfo: Package: ir.sabokbar.app Sensor ID: 4 Modality: 8 Status: 7
+12-25 18:06:57.855   521  2716 D BiometricService/PreAuthInfo: Package: ir.sabokbar.app Sensor ID: 0 Modality: 2 Status: 7
+12-25 18:06:57.893   521  2716 D BiometricService/PreAuthInfo: Package: ir.sabokbar.app Sensor ID: 4 Modality: 8 Status: 7
+12-25 18:06:57.893   521  2716 D BiometricService/PreAuthInfo: Package: ir.sabokbar.app Sensor ID: 0 Modality: 2 Status: 7
+12-25 18:06:57.896   521  1994 D BiometricService/PreAuthInfo: Package: ir.sabokbar.app Sensor ID: 4 Modality: 8 Status: 7
+12-25 18:06:57.897   521  1994 D BiometricService/PreAuthInfo: Package: ir.sabokbar.app Sensor ID: 0 Modality: 2 Status: 7
+12-25 18:06:57.946   521  2734 D BiometricService/PreAuthInfo: Package: ir.sabokbar.app Sensor ID: 4 Modality: 8 Status: 7
+12-25 18:06:57.946   521  2734 D BiometricService/PreAuthInfo: Package: ir.sabokbar.app Sensor ID: 0 Modality: 2 Status: 7
++ adb logcat -d
++ grep -E 'AndroidRuntime|chromium.*(CONSOLE|ERROR)|BackgroundLaunch|Background activity'
++ tail -40
