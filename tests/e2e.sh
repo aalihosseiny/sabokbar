@@ -3,7 +3,7 @@
 set -x
 P=ir.sabokbar.app; mkdir -p shots; n=0
 shot() { n=$((n+1)); adb exec-out screencap -p > "shots/$n-$1.png"; }
-sms() { adb emu sms pdu "$(python3 tests/pdu.py "$1")"; }
+sms() { adb emu sms send 1000 "$1"; }
 tap() { # لمس عنصری که این متن را دارد
   adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull -q /sdcard/u.xml u.xml
   python3 - "$1" <<'PY' > xy
@@ -47,4 +47,6 @@ adb shell am broadcast -a android.intent.action.MY_PACKAGE_REPLACED -n $P/.BootR
 adb shell cmd statusbar expand-notifications; sleep 2; shot due; adb shell cmd statusbar collapse
 adb shell am start -W -n $P/.MainActivity; sleep 5; shot final
 adb shell dumpsys alarm | grep -A3 "$P" | head -20
+adb shell content query --uri content://sms/inbox
+adb logcat -d | grep -iE 'sms|SabokBar|ActivityTaskManager.*sabok' | grep -v 'I am_\|SmsRetriever' | tail -40
 adb logcat -d | grep -E "AndroidRuntime|chromium.*(CONSOLE|ERROR)|BackgroundLaunch|Background activity" | tail -40 > errors.txt

@@ -1205,12 +1205,13 @@
     const ios = !/Android/.test(navigator.userAgent);
     const steps = ios
       ? ['این صفحه را در <b>Safari</b> باز کن (نه داخل تلگرام یا برنامه دیگر).', 'دکمه <b>Share</b> را بزن.', '<b dir="ltr">Add to Home Screen</b> را انتخاب کن.', 'از آیکن <b>سبک‌بار</b> روی صفحه اصلی وارد شو.']
-      : ['این صفحه را در <b>Chrome</b> باز کن.', 'منوی سه‌نقطه را بزن.', '<b dir="ltr">Install app</b> یا <b dir="ltr">Add to Home screen</b> را انتخاب کن.', 'از آیکن <b>سبک‌بار</b> روی صفحه اصلی وارد شو.'];
+      : ['دکمه زیر را بزن تا فایل نصب دانلود شود.', 'فایل را باز کن. اگر گوشی پرسید، اجازه نصب از این منبع را بده.', 'از آیکن <b>سبک‌بار</b> وارد شو و اجازه پیامک و اعلان را بده.'];
     const gate = document.createElement('div');
     gate.id = 'gate';
     const draw = () => {
-      gate.innerHTML = `<h1>سبک‌بار</h1><p>برای استفاده، اول سبک‌بار را روی صفحه اصلی گوشی نصب کن.</p>
+      gate.innerHTML = `<h1>سبک‌بار</h1><p>${ios ? 'برای استفاده، اول سبک‌بار را روی صفحه اصلی گوشی نصب کن.' : 'نسخه اندروید پیامک‌های بانک را خودش می‌خواند و سررسیدها را یادآوری می‌کند.'}</p>
         <div class="panel">${steps.map((t, i) => `<div class="step"><em>${fa(i + 1)}</em><div>${t}</div></div>`).join('')}</div>
+        ${ios ? '' : `<a class="btn primary block-btn" href="${APK}" download>${icon('down')}دریافت برنامه اندروید</a>`}
         ${invite ? `<p><b>به یک دنگ دعوت شده‌ای.</b> قبل از نصب لینک را کپی کن، بعد در اپ: دفتر ← دنگ ← دریافت دنگ بچسبان.</p>
           <button class="btn primary block-btn">کپی لینک دعوت</button>` : ''}`;
       $('button', gate)?.addEventListener('click', async e => {
