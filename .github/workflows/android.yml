@@ -21,3 +21,31 @@ jobs:
           cd pub && git init -q -b android-build && git config user.name ci && git config user.email ci@users.noreply.github.com
           git add -A && git commit -qm "build $GITHUB_SHA"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-build
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - id: apk
+        run: '[ -f dist/sabokbar.apk ] && echo yes=1 >> $GITHUB_OUTPUT || true'
+      - if: steps.apk.outputs.yes
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          BT=$(ls -d $ANDROID_HOME/build-tools/3[4-9]* | sort -V | tail -1)
+          $BT/apksigner verify --verbose --print-certs dist/sabokbar.apk > verify.txt 2>&1; cat verify.txt
+          T=$ANDROID_HOME/cmdline-tools/latest/bin; I='system-images;android-34;google_apis;x86_64'
+          yes | $T/sdkmanager --install "$I" emulator platform-tools > /dev/null
+          echo no | $T/avdmanager create avd -n t -k "$I" -d pixel_6 --force
+          export PATH=$PATH:$ANDROID_HOME/platform-tools ANDROID_AVD_HOME=$( [ -d $HOME/.config/.android/avd ] && echo $HOME/.config/.android/avd || echo $HOME/.android/avd )
+          $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 &
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 12
+          bash tests/e2e.sh > e2e.log 2>&1 || true
+      - if: always() && steps.apk.outputs.yes
+        run: |
+          mkdir -p pub && cp -r shots verify.txt e2e.log errors.txt pub/ 2>/dev/null || true
+          echo "$GITHUB_SHA" > pub/commit.txt
+          cd pub && git init -q -b android-test && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "test $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-test
