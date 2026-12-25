@@ -1,0 +1,13 @@
+SMS parsers agree
+out 187500 ملی
+in 400000 ملی
+out 800000 رسالت
+out 100000 بلو
+in 50000 اقتصاد نوین
+null
+null
+null
+out 75000 سپه
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+-rw-r--r-- 1 runner runner 331551 Dec 25 18:04 out/unsigned.apk
